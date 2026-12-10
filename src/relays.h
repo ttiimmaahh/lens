@@ -8,13 +8,14 @@
 // (a capture card's 59.94 fps, say) on a virtual camera at 30 fps. Three
 // pieces make one relay:
 //
-//  - a v4l2loopback device, /dev/video60 and up, made by a system unit,
-//    lens-loopback@60.service, so it is there again after a reboot. Making
-//    it needs root, so turning compatibility mode on or off asks for the
-//    password once, through pkexec.
+//  - a v4l2loopback device, /dev/video60 and up, that the relay makes
+//    itself when it starts, so it is there again after a reboot. Making one
+//    takes /dev/v4l2loopback, which is root's until a one-time setup (one
+//    password prompt, through pkexec) adds a udev rule giving it to the
+//    person at the machine. After that nothing needs a password.
 //  - a user unit, lens-relay@60.service, that runs `lens relay run 60`: the
 //    GStreamer pipeline from the camera into the loopback. Pausing it (to
-//    let OBS have the camera at full rate) needs no password.
+//    let OBS have the camera at full rate) frees the camera.
 //  - a WirePlumber rule hiding the original camera from apps, so nothing
 //    picks the feed that fails, and the relay can open it.
 //
@@ -31,7 +32,6 @@ struct Relay {
     QString loopbackPath() const { return QString("/dev/video%1").arg(device); }
     QString loopbackLabel() const;
     QString unitName() const { return QString("lens-relay@%1.service").arg(device); }
-    QString systemUnitName() const { return QString("lens-loopback@%1.service").arg(device); }
 };
 
 // Loopbacks Lens makes stay in 60..99, well away from the numbers the system
@@ -79,7 +79,11 @@ QString relayUnitTemplate(const QString &lensBinary);
 // there are no relays, and then the file is removed.
 QString wireplumberRule(const QList<Relay> &relays);
 
-// The script pkexec runs as root to make (`add <n> <label>`) or remove
-// (`remove <n>`) a loopback and its system unit. It checks its own arguments,
-// since it runs as root.
-QString loopbackScript();
+// The one-time setup pkexec runs as root: the udev rule that gives
+// /dev/v4l2loopback to the person at the machine, v4l2loopback loaded at
+// boot, and the system units earlier versions of Lens made each loopback
+// with removed. It takes no arguments.
+QString setupScript();
+
+// The control device whose access the setup grants.
+constexpr const char *loopbackControl = "/dev/v4l2loopback";

@@ -24,6 +24,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString problemAction READ problemAction NOTIFY problemChanged)
     Q_PROPERTY(bool pipewireOk READ pipewireOk NOTIFY camerasChanged)
     Q_PROPERTY(bool loaded READ loaded NOTIFY camerasChanged)
+    // Compatibility mode needs the one-time setup (one password prompt) first.
+    Q_PROPERTY(bool setupNeeded READ setupNeeded NOTIFY camerasChanged)
 
 public:
     // Each job gets its own Service built from these paths, so jobs on
@@ -38,6 +40,7 @@ public:
     QString problemAction() const { return m_problemAction; }
     bool pipewireOk() const { return m_pipewireOk; }
     bool loaded() const { return m_loaded; }
+    bool setupNeeded() const { return m_setupNeeded; }
 
     // A full look, probing formats again.
     Q_INVOKABLE void refresh();
@@ -73,6 +76,7 @@ private:
     bool m_probeAgain = false;
     bool m_pipewireOk = true;
     bool m_loaded = false;
+    bool m_setupNeeded = false;
     QString m_problem;
     QString m_problemAction;
 };

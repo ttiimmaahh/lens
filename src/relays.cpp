@@ -167,58 +167,36 @@ QString wireplumberRule(const QList<Relay> &relays) {
           "]\n";
 }
 
-QString loopbackScript() {
+QString setupScript() {
     return QStringLiteral(R"SH(set -eu
-cmd=${1:-}
-nr=${2:-}
-case "$nr" in
-  [6-9][0-9]) ;;
-  *) echo "lens: the loopback number must be 60 to 99" >&2; exit 2 ;;
-esac
-virtual() { readlink -f "/sys/class/video4linux/video$nr" | grep -q '^/sys/devices/virtual/'; }
-unit="lens-loopback@$nr.service"
-case "$cmd" in
-  add)
-    label=${3:-}
-    case "$label" in
-      "" | *[!A-Za-z0-9\ ._\(\)-]*) echo "lens: the camera label has characters it can't use" >&2; exit 2 ;;
-    esac
-    [ ${#label} -le 31 ] || { echo "lens: the camera label is too long" >&2; exit 2; }
-    command -v v4l2loopback-ctl >/dev/null || { echo "lens: v4l2loopback-ctl is missing; install v4l2loopback-utils" >&2; exit 3; }
-    if [ -e "/dev/video$nr" ] && ! virtual; then
-      echo "lens: /dev/video$nr is a real camera" >&2; exit 3
-    fi
-    install -d -m 0755 /etc/lens
-    printf 'LABEL="%s"\n' "$label" > "/etc/lens/loopback-$nr.conf"
-    cat > /etc/systemd/system/lens-loopback@.service <<'UNIT'
-# Written by Lens. Makes the virtual camera /dev/video%i that a Lens
-# compatibility relay writes into, again on every boot.
-[Unit]
-Description=Lens compatibility camera /dev/video%i
-After=systemd-modules-load.service camera-init.service
+command -v v4l2loopback-ctl >/dev/null || { echo "lens: v4l2loopback-ctl is missing; install v4l2loopback-utils" >&2; exit 3; }
 
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-EnvironmentFile=/etc/lens/loopback-%i.conf
-ExecStartPre=/usr/bin/modprobe v4l2loopback
-ExecStart=/bin/sh -c 'test -e /dev/video%i || exec /usr/bin/v4l2loopback-ctl add -n "$$LABEL" -x 1 -b 4 /dev/video%i'
-ExecStop=-/usr/bin/v4l2loopback-ctl delete /dev/video%i
+cat > /etc/udev/rules.d/70-lens-v4l2loopback.rules <<'RULE'
+# Written by Lens. Lets the person at the machine (not a remote login) make and
+# remove virtual cameras with v4l2loopback, so compatibility mode needs no password.
+KERNEL=="v4l2loopback", SUBSYSTEM=="misc", TAG+="uaccess"
+RULE
+cat > /etc/modules-load.d/lens.conf <<'CONF'
+# Written by Lens: compatibility mode makes its virtual cameras with v4l2loopback.
+v4l2loopback
+CONF
+modprobe v4l2loopback
+udevadm control --reload
+udevadm trigger --action=change /dev/v4l2loopback
+udevadm settle
 
-[Install]
-WantedBy=multi-user.target
-UNIT
-    systemctl daemon-reload
-    systemctl enable --now "$unit"
-    ;;
-  remove)
-    systemctl disable --now "$unit" 2>/dev/null || true
-    rm -f "/etc/lens/loopback-$nr.conf"
-    if [ -e "/dev/video$nr" ] && virtual && command -v v4l2loopback-ctl >/dev/null; then
-      v4l2loopback-ctl delete "/dev/video$nr" || true
-    fi
-    ;;
-  *) echo "lens: unknown loopback command" >&2; exit 2 ;;
-esac
+# Lens used to make each virtual camera with a system unit. The relay makes it
+# itself now; the unit is disabled without stopping it, so a camera in use
+# stays until the next boot.
+for conf in /etc/lens/loopback-*.conf; do
+  [ -e "$conf" ] || continue
+  nr=${conf##*-}
+  nr=${nr%.conf}
+  systemctl disable "lens-loopback@$nr.service" 2>/dev/null || true
+  rm -f "$conf"
+done
+rm -f /etc/systemd/system/lens-loopback@.service
+rmdir /etc/lens 2>/dev/null || true
+systemctl daemon-reload
 )SH");
 }

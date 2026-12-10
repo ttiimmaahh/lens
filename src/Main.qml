@@ -368,7 +368,9 @@ ApplicationWindow {
                                             return qsTr("Paused: the camera is free for other apps, such as OBS.")
                                         if (cam.relay === "waiting")
                                             return qsTr("On, waiting for the camera to be connected.")
-                                        return qsTr("Offers the camera again at 30 fps, for apps that can't take its own format.")
+                                        return backend.setupNeeded
+                                            ? qsTr("Offers the camera again at 30 fps, for apps that can't take its own format. The first time, Lens asks for your password once to set up virtual cameras.")
+                                            : qsTr("Offers the camera again at 30 fps, for apps that can't take its own format.")
                                     }
                                 }
                             }
@@ -485,8 +487,8 @@ ApplicationWindow {
                 color: backend.problem !== "" ? theme.accentForeground : theme.foreground
                 text: {
                     if (backend.busy)
-                        return win.pending === "enable" || win.pending === "disable"
-                            ? qsTr("Waiting for your password to change the virtual camera…") : qsTr("Working…")
+                        return backend.setupNeeded && (win.pending === "enable" || win.pending === "disable")
+                            ? qsTr("Waiting for your password for the one-time setup…") : qsTr("Working…")
                     if (backend.problem === "Cancelled")
                         return qsTr("Cancelled: nothing changed.")
                     if (backend.problem !== "") {

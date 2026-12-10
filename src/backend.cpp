@@ -142,6 +142,7 @@ void Backend::apply(const Status &status) {
         cameras << cameraToVariant(camera);
     m_cameras = cameras;
     m_pipewireOk = status.pipewireOk;
+    m_setupNeeded = status.setupNeeded;
     m_loaded = true;
     emit camerasChanged();
 }

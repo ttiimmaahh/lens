@@ -27,6 +27,7 @@
   "No cameras found. Plug one in and it shows up here.": "Ingen kameraer fundet. Tilslut et, så dukker det op her.",
   "Not connected": "Ikke tilsluttet",
   "Offers the camera again at 30 fps, for apps that can't take its own format.": "Tilbyder kameraet igen med 30 fps til apps, der ikke kan bruge dets eget format.",
+  "Offers the camera again at 30 fps, for apps that can't take its own format. The first time, Lens asks for your password once to set up virtual cameras.": "Tilbyder kameraet igen med 30 fps til apps, der ikke kan bruge dets eget format. Første gang beder Lens om din adgangskode én gang for at sætte virtuelle kameraer op.",
   "On, waiting for the camera to be connected.": "Til, venter på at kameraet bliver tilsluttet.",
   "On: apps see it as “%1” at %2 fps.": "Til: apps ser det som “%1” med %2 fps.",
   "Pause": "Pause",
@@ -43,6 +44,6 @@
   "The camera can't be previewed right now.": "Kameraet kan ikke vises lige nu.",
   "This camera can't be the default right now.": "Dette kamera kan ikke være standard lige nu.",
   "Turn compatibility mode on or off": "Slå kompatibilitetstilstand til eller fra",
-  "Waiting for your password to change the virtual camera…": "Venter på din adgangskode for at ændre det virtuelle kamera…",
+  "Waiting for your password for the one-time setup…": "Venter på din adgangskode til engangsopsætningen…",
   "Working…": "Arbejder…"
 }

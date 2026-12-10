@@ -133,6 +133,7 @@ Status Service::build(const QList<Camera> &probe) {
         status.error = QString("Couldn't read %1: %2").arg(m_paths.relays, relayError);
     const PipeWireState pipewire = readPipeWire();
     status.pipewireOk = pipewire.ok;
+    status.setupNeeded = !canMakeLoopbacks();
 
     QStringList loopbacks;
     for (const Relay &relay : relays)
@@ -213,11 +214,14 @@ QString Service::enableRelay(const QString &which) {
     if (!relay.device)
         return QString("Every compatibility camera number (%1 to %2) is taken").arg(firstLoopback).arg(lastLoopback);
 
-    // The password prompt comes first, so cancelling it changes nothing.
-    error = runLoopbackScript({ "add", QString::number(relay.device), relay.loopbackLabel() },
-                              QString("Lens needs to add a virtual camera for %1").arg(safeLabel(relay.name)));
-    if (!error.isEmpty())
-        return error;
+    // The one-time setup comes first, so cancelling its password prompt
+    // changes nothing.
+    if (!canMakeLoopbacks()) {
+        if (const QString problem = setup(); !problem.isEmpty())
+            return problem;
+    }
+    if (const QString problem = makeLoopback(relay); !problem.isEmpty())
+        return problem;
 
     relays << relay;
     if (!store.save(relays, &error))
@@ -248,17 +252,14 @@ QString Service::disableRelay(const QString &which) {
     const Relay relay = entry->relay;
     const bool wasRunning = entry->relayState == "running";
 
-    // The relay lets go of the loopback before it is removed, and comes back
-    // if the password prompt is cancelled.
+    // The relay lets go of the loopback before it is removed.
     runCommand("systemctl", { "--user", "disable", "--now", relay.unitName() });
-    QString error = runLoopbackScript({ "remove", QString::number(relay.device) },
-                                      QString("Lens needs to remove the virtual camera for %1").arg(safeLabel(relay.name)));
-    if (!error.isEmpty()) {
-        runCommand("systemctl", { "--user", "enable", relay.unitName() });
-        if (wasRunning)
-            runCommand("systemctl", { "--user", "start", relay.unitName() });
+    QString error = removeLoopback(relay);
+    if (!error.isEmpty() && wasRunning) {
+        runCommand("systemctl", { "--user", "enable", "--now", relay.unitName() });
         return error;
     }
+    error.clear();
 
     const RelayStore store(m_paths.relays);
     QList<Relay> relays = store.load(&error);
@@ -320,8 +321,9 @@ QString Service::runRelay(int device) {
         return QString("No relay into /dev/video%1 in %2").arg(device).arg(m_paths.relays);
     if (!QFileInfo::exists(relay->source))
         return QString("%1 isn't connected (%2)").arg(relay->name, relay->source);
-    if (!QFileInfo::exists(relay->loopbackPath()))
-        return QString("%1 doesn't exist; turn compatibility mode off and on again").arg(relay->loopbackPath());
+    // After a reboot the relay makes its own virtual camera again.
+    if (const QString problem = makeLoopback(*relay); !problem.isEmpty())
+        return problem;
 
     // argv[0] is "lens-relay", so holdersOf() can tell this process from an
     // app using the camera.
@@ -359,21 +361,67 @@ QString Service::writeUnitTemplate() {
     return {};
 }
 
-QString Service::runLoopbackScript(const QStringList &arguments, const QString &reason) {
+bool Service::canMakeLoopbacks() const {
+    return access(loopbackControl, R_OK | W_OK) == 0;
+}
+
+QString Service::setup() {
+    return runAsRoot(setupScript(), "Lens needs a one-time setup to make virtual cameras without a password");
+}
+
+QString Service::makeLoopback(const Relay &relay) {
+    const QString path = relay.loopbackPath();
+    if (QFileInfo::exists(path)) {
+        // Only ever reuse a virtual device; a real camera at that number is a mistake.
+        if (!QFileInfo(QString("/sys/class/video4linux/video%1").arg(relay.device)).canonicalFilePath().startsWith("/sys/devices/virtual/"))
+            return QString("%1 is a real camera, not one Lens made").arg(path);
+        return {};
+    }
+    if (!canMakeLoopbacks())
+        return QString("Lens can't make virtual cameras until its one-time setup has run (`lens setup`)");
+    QString error;
+    if (!runCommand("v4l2loopback-ctl", { "add", "-n", relay.loopbackLabel(), "-x", "1", "-b", "4", path }, &error))
+        return QString("Couldn't make the virtual camera: %1").arg(error);
+    // udev gives this user the new device a moment after the kernel makes it.
+    for (int i = 0; i < 40 && access(QFile::encodeName(path).constData(), R_OK | W_OK) != 0; ++i)
+        usleep(50 * 1000);
+    if (access(QFile::encodeName(path).constData(), R_OK | W_OK) != 0)
+        return QString("%1 was made, but this user can't open it").arg(path);
+    return {};
+}
+
+QString Service::removeLoopback(const Relay &relay) {
+    const QString path = relay.loopbackPath();
+    if (!QFileInfo::exists(path))
+        return {};
+    if (!QFileInfo(QString("/sys/class/video4linux/video%1").arg(relay.device)).canonicalFilePath().startsWith("/sys/devices/virtual/"))
+        return {};
+    if (!canMakeLoopbacks()) {
+        if (const QString problem = setup(); !problem.isEmpty())
+            return problem;
+    }
+    QString error;
+    // An app still reading it keeps it busy; it goes when they let go, or at the next boot.
+    if (!runCommand("v4l2loopback-ctl", { "delete", path }, &error))
+        return QString("Couldn't remove %1 (an app may still have it open): %2").arg(path, error);
+    return {};
+}
+
+QString Service::runAsRoot(const QString &script, const QString &reason) {
     // pkexec runs a file, so the password dialog shows a short command
     // instead of the whole script.
     QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (runtime.isEmpty())
         runtime = QDir::tempPath();
-    const QString script = runtime + "/lens-loopback.sh";
+    const QString path = runtime + "/lens-setup.sh";
     {
-        QSaveFile file(script);
+        QSaveFile file(path);
         file.setDirectWriteFallback(false);
-        if (!file.open(QIODevice::WriteOnly) || file.write(loopbackScript().toUtf8()) < 0 || !file.commit())
-            return QString("Couldn't write %1: %2").arg(script, file.errorString());
-        QFile::setPermissions(script, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        if (!file.open(QIODevice::WriteOnly) || file.write(script.toUtf8()) < 0 || !file.commit())
+            return QString("Couldn't write %1: %2").arg(path, file.errorString());
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     }
-    const QStringList command = QStringList { "/bin/sh", script } + arguments;
+    const QStringList command { "/bin/sh", path };
 
     // On Omarchy, the dialog can say why it's asking; without it, it still works.
     if (!QStandardPaths::findExecutable("omarchy-shell").isEmpty())
@@ -385,7 +433,7 @@ QString Service::runLoopbackScript(const QStringList &arguments, const QString &
         return "pkexec isn't installed";
     // The person may take a while to type the password.
     pkexec.waitForFinished(10 * 60 * 1000);
-    QFile::remove(script);
+    QFile::remove(path);
     if (pkexec.state() != QProcess::NotRunning) {
         pkexec.kill();
         pkexec.waitForFinished(1000);
@@ -396,7 +444,7 @@ QString Service::runLoopbackScript(const QStringList &arguments, const QString &
         return "Cancelled";
     if (pkexec.exitCode() != 0) {
         const QString stderrText = QString::fromUtf8(pkexec.readAllStandardError()).trimmed();
-        return stderrText.isEmpty() ? QString("Setting up the virtual camera failed (exit %1)").arg(pkexec.exitCode()) : stderrText;
+        return stderrText.isEmpty() ? QString("The setup failed (exit %1)").arg(pkexec.exitCode()) : stderrText;
     }
     return {};
 }
@@ -439,6 +487,7 @@ QJsonObject statusToJson(const Status &status) {
         { "cameras", cameras },
         { "anyInUse", status.anyInUse() },
         { "pipewire", status.pipewireOk },
+        { "setupNeeded", status.setupNeeded },
     };
     if (!status.error.isEmpty())
         json.insert("error", status.error);

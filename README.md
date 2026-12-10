@@ -33,7 +33,8 @@ compatibility mode without opening the window.
 lens [open]                       open the window
 lens status [--json]              list the cameras
 lens watch                        print the status as a JSON line now and on every change
-lens relay on|off <camera>        turn compatibility mode on or off (asks for a password)
+lens relay on|off <camera>        turn compatibility mode on or off
+lens setup                        the one-time setup compatibility mode needs (asks for a password once)
 lens relay pause|resume <camera>  free the camera for another app, or take it back
 lens default <camera>             make it the default camera
 ```
@@ -43,9 +44,13 @@ None of these need a display.
 
 ## How compatibility mode works
 
-- A v4l2loopback camera, `/dev/video60` and up, made by the system unit
-  `lens-loopback@60.service` so it comes back after a reboot. Making or removing
-  it needs root, so turning compatibility mode on or off asks for the password.
+- A v4l2loopback camera, `/dev/video60` and up, which the relay makes itself
+  when it starts, so it comes back after a reboot. Making one takes
+  `/dev/v4l2loopback`, which is root's, so the first time compatibility mode is
+  turned on Lens runs a one-time setup (`lens setup`, one password prompt): a
+  udev rule giving that device to the person at the machine (not a remote
+  login), and v4l2loopback loaded at boot. After that nothing asks for a
+  password.
 - The user unit `lens-relay@60.service` runs `lens relay run 60`, a GStreamer
   pipeline from the camera into the loopback at 30 fps. Pausing it frees the
   camera (for OBS at full rate, say) without a password.

@@ -33,6 +33,7 @@ struct CameraStatus {
 struct Status {
     QList<CameraStatus> cameras;
     bool pipewireOk = false;
+    bool setupNeeded = false; // compatibility mode needs the one-time setup first
     QString error; // a problem worth showing, e.g. an unreadable relays.json
 
     bool anyInUse() const;
@@ -71,6 +72,12 @@ public:
     QString resumeRelay(const QString &which);
     QString setDefault(const QString &which);
 
+    // Whether this user can make virtual cameras, which the one-time setup
+    // grants; until then, turning compatibility mode on runs it first.
+    bool canMakeLoopbacks() const;
+    // The one-time setup, through pkexec: asks for the password once.
+    QString setup();
+
     // `lens relay run <n>`: replaces this process with the relay's pipeline.
     // Returns only when it can't, with the reason.
     QString runRelay(int device);
@@ -81,7 +88,9 @@ private:
     Status build(const QList<Camera> &probe);
     QString writeWireplumberRule(const QList<Relay> &relays, bool *changed);
     QString writeUnitTemplate();
-    QString runLoopbackScript(const QStringList &arguments, const QString &reason);
+    QString runAsRoot(const QString &script, const QString &reason);
+    QString makeLoopback(const Relay &relay);
+    QString removeLoopback(const Relay &relay);
 
     Paths m_paths;
     QList<Camera> m_probe;

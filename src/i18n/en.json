@@ -27,6 +27,7 @@
   "No cameras found. Plug one in and it shows up here.": "No cameras found. Plug one in and it shows up here.",
   "Not connected": "Not connected",
   "Offers the camera again at 30 fps, for apps that can't take its own format.": "Offers the camera again at 30 fps, for apps that can't take its own format.",
+  "Offers the camera again at 30 fps, for apps that can't take its own format. The first time, Lens asks for your password once to set up virtual cameras.": "Offers the camera again at 30 fps, for apps that can't take its own format. The first time, Lens asks for your password once to set up virtual cameras.",
   "On, waiting for the camera to be connected.": "On, waiting for the camera to be connected.",
   "On: apps see it as “%1” at %2 fps.": "On: apps see it as “%1” at %2 fps.",
   "Pause": "Pause",
@@ -43,6 +44,6 @@
   "The camera can't be previewed right now.": "The camera can't be previewed right now.",
   "This camera can't be the default right now.": "This camera can't be the default right now.",
   "Turn compatibility mode on or off": "Turn compatibility mode on or off",
-  "Waiting for your password to change the virtual camera…": "Waiting for your password to change the virtual camera…",
+  "Waiting for your password for the one-time setup…": "Waiting for your password for the one-time setup…",
   "Working…": "Working…"
 }

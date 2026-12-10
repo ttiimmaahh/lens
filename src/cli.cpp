@@ -15,9 +15,10 @@ const char *usage =
     "Usage: lens [open]                       open the window\n"
     "       lens status [--json]              list the cameras\n"
     "       lens watch                        print the status as a JSON line now and on every change\n"
-    "       lens relay on|off <camera>        turn compatibility mode on or off (asks for a password)\n"
+    "       lens relay on|off <camera>        turn compatibility mode on or off\n"
     "       lens relay pause|resume <camera>  free the camera for another app, or take it back\n"
     "       lens default <camera>             make it the default camera\n"
+    "       lens setup                        the one-time setup compatibility mode needs (asks for a password)\n"
     "       lens --help | --version\n"
     "\n"
     "A <camera> is its number in `lens status`, its id, or its /dev/video path.\n";
@@ -113,7 +114,7 @@ int act(const QString &problem) {
 } // namespace
 
 bool isCliCommand(const QStringList &arguments) {
-    static const QStringList commands { "status", "watch", "relay", "default", "help", "--help", "-h", "--version", "-v" };
+    static const QStringList commands { "status", "watch", "relay", "default", "setup", "help", "--help", "-h", "--version", "-v" };
     return !arguments.isEmpty() && commands.contains(arguments.first());
 }
 
@@ -133,6 +134,15 @@ int runCli(const QStringList &arguments) {
         return status(arguments.contains("--json"));
     if (command == "watch")
         return watch();
+    if (command == "setup" && arguments.size() == 1) {
+        Service service;
+        if (service.canMakeLoopbacks()) {
+            out() << "Already set up: compatibility mode needs no password.\n";
+            out().flush();
+            return 0;
+        }
+        return act(service.setup());
+    }
     if (command == "default" && arguments.size() == 2) {
         Service service;
         return act(service.setDefault(arguments[1]));

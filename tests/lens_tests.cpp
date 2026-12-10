@@ -336,25 +336,15 @@ private slots:
         QVERIFY(relayUnitTemplate("/usr/bin/lens").contains("ExecStart=\"/usr/bin/lens\" relay run %i"));
     }
 
-    void loopbackScriptRefusesBadArguments() {
-        // It runs as root, so it checks its own arguments before anything else.
+    void setupScriptIsValidShell() {
         QTemporaryDir dir;
-        QVERIFY(write(dir.filePath("script.sh"), loopbackScript().toUtf8()));
-        auto run = [&](const QStringList &arguments) {
-            QProcess sh;
-            sh.start("/bin/sh", QStringList { dir.filePath("script.sh") } + arguments);
-            sh.waitForFinished();
-            return sh.exitCode();
-        };
+        QVERIFY(write(dir.filePath("setup.sh"), setupScript().toUtf8()));
         QProcess syntax;
-        syntax.start("/bin/sh", { "-n", dir.filePath("script.sh") });
+        syntax.start("/bin/sh", { "-n", dir.filePath("setup.sh") });
         syntax.waitForFinished();
         QCOMPARE(syntax.exitCode(), 0);
-        QCOMPARE(run({ "add", "50", "Laptop" }), 2);
-        QCOMPARE(run({ "add", "6", "Cam" }), 2);
-        QCOMPARE(run({ "add", "60", "Cam; reboot" }), 2);
-        QCOMPARE(run({ "add", "60", "" }), 2);
-        QCOMPARE(run({ "explode", "60" }), 2);
+        // Only the person at the machine gets the control device, not a remote login.
+        QVERIFY(setupScript().contains("TAG+=\"uaccess\""));
     }
 
     void statusFindsCamerasEveryWay() {
