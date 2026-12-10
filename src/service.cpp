@@ -113,7 +113,10 @@ Service::Service(Paths paths) : m_paths(std::move(paths)) {
     if (m_paths.wireplumberDir.isEmpty())
         m_paths.wireplumberDir = config + "/wireplumber/wireplumber.conf.d";
     if (m_paths.lensBinary.isEmpty())
-        m_paths.lensBinary = QCoreApplication::applicationFilePath();
+        // Run from an AppImage, the binary lives in a mount that goes away
+        // when it exits; the relay unit has to run the AppImage itself.
+        m_paths.lensBinary = qEnvironmentVariableIsSet("APPIMAGE") ? qEnvironmentVariable("APPIMAGE")
+                                                                   : QCoreApplication::applicationFilePath();
 }
 
 Status Service::collect() {

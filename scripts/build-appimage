@@ -1,0 +1,98 @@
+#!/bin/bash
+# Builds Lens-<version>-x86_64.AppImage from an existing build/ directory.
+#
+#   scripts/build-appimage [output-dir]
+#
+# The AppImage carries Qt, but not what Lens drives on the host: GStreamer,
+# v4l2loopback, PipeWire, systemd. Qt Multimedia's GStreamer backend is
+# bundled instead of its FFmpeg one, because GStreamer is already a host
+# requirement with a stable ABI, while FFmpeg's libraries change soname every
+# release and, bundled, pull in 100 MB of codecs the preview never uses.
+#
+# Needs qt6-multimedia-gstreamer installed on the build machine. linuxdeploy,
+# its Qt plugin and appimagetool are downloaded into $LENS_APPIMAGE_TOOLS
+# (default: build/appimage-tools) on first use.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+build=$root/build
+out=${1:-$build}
+tools=${LENS_APPIMAGE_TOOLS:-$build/appimage-tools}
+work=$build/appimage
+appdir=$work/AppDir
+
+gst_plugin=${LENS_GST_PLUGIN:-/usr/lib/qt6/plugins/multimedia/libgstreamermediaplugin.so}
+[[ -f $gst_plugin ]] || { echo "Missing $gst_plugin: install qt6-multimedia-gstreamer" >&2; exit 1; }
+[[ -x $build/lens ]] || { echo "Build Lens first: bin/build" >&2; exit 1; }
+
+version=$(QT_QPA_PLATFORM=offscreen "$build/lens" --version | awk '{print $2}')
+
+mkdir -p "$tools"
+fetch() {
+    [[ -x $tools/$1 ]] && return
+    curl -fsSL -o "$tools/$1" "$2"
+    chmod +x "$tools/$1"
+}
+fetch linuxdeploy-x86_64.AppImage \
+    https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+fetch linuxdeploy-plugin-qt-x86_64.AppImage \
+    https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+fetch appimagetool-x86_64.AppImage \
+    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+
+rm -rf "$work"
+mkdir -p "$work"
+DESTDIR=$appdir cmake --install "$build" --prefix /usr >/dev/null
+# The bar widget is copied into the shell by hand, not run from here, and its
+# qs.* imports would stop the QML scanner.
+rm -rf "$appdir/usr/share/lens"
+
+# Phase one: Qt and everything it links. NO_STRIP because linuxdeploy's strip
+# can't read the .relr.dyn sections current toolchains write. Offscreen is
+# what the command-line commands run on.
+PATH=$tools:$PATH NO_STRIP=1 QMAKE=${QMAKE:-/usr/bin/qmake6} \
+    QML_SOURCES_PATHS=$root/src \
+    EXTRA_PLATFORM_PLUGINS="libqwayland.so;libqoffscreen.so" EXTRA_QT_MODULES="waylandclient" \
+    "$tools/linuxdeploy-x86_64.AppImage" --appdir "$appdir" --plugin qt \
+    --desktop-file "$appdir/usr/share/applications/lens.desktop" \
+    --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/lens.png" >"$work/linuxdeploy.log" 2>&1 \
+    || { tail -30 "$work/linuxdeploy.log" >&2; exit 1; }
+
+usr=$appdir/usr
+# Swap the FFmpeg backend for GStreamer's (see the top of this file).
+rm -rf "$usr/plugins/multimedia"
+mkdir -p "$usr/plugins/multimedia"
+cp "$gst_plugin" "$usr/plugins/multimedia/"
+
+# What Lens never loads: other Controls styles, QML modules it doesn't import,
+# image formats beyond its SVG icon, and networking plugins.
+rm -rf "$usr/qml/QtQuick/Controls/"{FluentWinUI3,Fusion,Imagine,Universal,designer} \
+    "$usr/qml/QtQuick/"{Pdf,Particles,LocalStorage,VectorImage,Dialogs,Effects,Shapes} \
+    "$usr/plugins/"{tls,networkinformation}
+find "$usr/plugins/imageformats" -type f ! -name libqsvg.so -delete
+
+# Libraries the host provides and must share with the GStreamer and PipeWire
+# it loads: two copies of GLib in one process don't mix.
+rm -f "$usr/lib/"{libglib-2.0,libgobject-2.0,libgio-2.0,libgmodule-2.0,libgthread-2.0}.so* \
+    "$usr/lib/"libgst*.so* "$usr/lib/"libpulse*.so* "$usr/lib/"libsystemd.so* \
+    "$usr/lib/"libdbus-1.so* "$usr/lib/"libwayland-*.so* "$usr/lib/"libxkbcommon*.so*
+
+# Drop every bundled library nothing left in the AppDir still needs.
+while :; do
+    needed=$(find "$appdir" -type f \( -name '*.so*' -o -path '*/usr/bin/*' \) -exec sh -c \
+        'readelf -d "$1" 2>/dev/null | sed -n "s/.*(NEEDED).*\[\(.*\)\]/\1/p"' _ {} \; | sort -u)
+    removed=0
+    for lib in "$usr/lib/"*.so*; do
+        if ! grep -qxF "$(basename "$lib")" <<<"$needed"; then
+            rm -f "$lib"
+            removed=1
+        fi
+    done
+    [[ $removed == 0 ]] && break
+done
+
+mkdir -p "$out"
+target=$out/Lens-$version-x86_64.AppImage
+ARCH=x86_64 "$tools/appimagetool-x86_64.AppImage" --no-appstream "$appdir" "$target" >"$work/appimagetool.log" 2>&1 \
+    || { tail -30 "$work/appimagetool.log" >&2; exit 1; }
+echo "$target"

@@ -43,6 +43,30 @@ omarchy-pkg-add v4l2loopback-dkms v4l2loopback-utils
 
 Lens is then in the app launcher, and `lens` on the command line.
 
+### AppImage
+
+From 0.0.3, each release also has an AppImage, which carries its own Qt, so
+it doesn't need Qt installed or to match the system's. Save it as `lens` on
+your `PATH`, so the bar widget and the launcher find it:
+
+```
+curl -Lo ~/.local/bin/lens https://github.com/ttiimmaahh/lens/releases/download/v0.0.3/Lens-0.0.3-x86_64.AppImage
+chmod +x ~/.local/bin/lens
+```
+
+To have it in the app launcher too, copy out its desktop entry and icons:
+
+```
+cd /tmp && ~/.local/bin/lens --appimage-extract 'usr/share/*' >/dev/null
+cp -r squashfs-root/usr/share/{applications,icons} ~/.local/share/ && rm -rf squashfs-root
+```
+
+What Lens drives stays on the system: GStreamer's good plugins, PipeWire,
+and v4l2loopback as above. Compatibility mode's background service runs the
+AppImage from where it was when you turned compatibility mode on, so keep it
+there, or open Lens once after moving it. The AppImage is built on Arch, so
+it wants a current glibc.
+
 ## Shortcuts
 
 | Key   | Action                              |
@@ -137,6 +161,10 @@ cmake --install build --prefix ~/.local
 It needs `cmake`, a C++ compiler, and Qt 6's base, declarative, multimedia,
 SVG, and Wayland modules. CI builds and tests every push on Arch.
 
+`scripts/build-appimage` turns that build into an AppImage in `build/`. It
+needs `qt6-multimedia-gstreamer`, and downloads linuxdeploy and appimagetool
+the first time.
+
 ## Releasing
 
 The version lives in `CMakeLists.txt`. A build from git between releases
@@ -145,4 +173,4 @@ reports how far past the last release it is (`lens --version` gives
 `bar-widget/manifest.json`, add its entry to `CHANGELOG.md`, commit, and push a
 tag: `git tag v0.0.3 && git push origin v0.0.3`. The release workflow checks
 the tag matches the version, builds, tests, and publishes the release with the
-tarball, its checksum, and the changelog entry as the notes.
+tarball, the AppImage, their checksums, and the changelog entry as the notes.

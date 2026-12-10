@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Each release also has an AppImage, `Lens-<version>-x86_64.AppImage`,
+  built by `scripts/build-appimage`. It bundles Qt with Qt Multimedia's
+  GStreamer backend, and uses the system's GStreamer, PipeWire, and
+  v4l2loopback. Compatibility mode's service runs the AppImage itself.
+
 ## 0.0.2
 
 - The preview shows what apps get from compatibility mode, and follows a

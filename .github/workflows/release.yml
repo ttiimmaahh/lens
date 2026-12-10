@@ -42,7 +42,8 @@ jobs:
         run: |
           pacman -S --noconfirm --needed base-devel cmake dbus \
             qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-wayland \
-            gstreamer gst-plugins-base gst-plugins-good pipewire
+            gstreamer gst-plugins-base gst-plugins-good pipewire \
+            qt6-multimedia-gstreamer file
 
       - name: Set up a user and a locale like a desktop's
         run: |
@@ -72,6 +73,15 @@ jobs:
           awk -v heading="## $version" '$0 == heading { found = 1; next } found && /^## / { exit } found' \
             CHANGELOG.md > notes.md
 
+      - name: Build the AppImage
+        # No FUSE in a container, so the AppImage tools unpack themselves.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          appimage="$(scripts/build-appimage "$PWD")"
+          name="$(basename "$appimage")"
+          sha256sum "$name" > "$name.sha256"
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,4 +90,5 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           gh release create "$GITHUB_REF_NAME" \
             "lens-$version-x86_64.tar.gz" "lens-$version-x86_64.tar.gz.sha256" \
+            "Lens-$version-x86_64.AppImage" "Lens-$version-x86_64.AppImage.sha256" \
             --title "Lens $version" --notes-file notes.md --verify-tag
