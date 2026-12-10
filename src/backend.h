@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
+#include <QTimer>
 #include <QVariantList>
 
 #include <functional>
@@ -51,6 +53,10 @@ public:
     Q_INVOKABLE void makeDefault(const QString &id);
     // One output setting: "size", "fps", "mirror", "flip" or "rotate".
     Q_INVOKABLE void configureRelay(const QString &id, const QString &key, const QString &value);
+    // An image control, set on the camera at once (a slider being dragged)
+    // and saved for the camera once it has settled.
+    Q_INVOKABLE void setControl(const QString &id, const QString &key, int value);
+    Q_INVOKABLE void resetControls(const QString &id);
     Q_INVOKABLE void clearProblem();
 
     // For tests: show this status as if a look had returned it.
@@ -65,7 +71,9 @@ signals:
 
 private:
     void look(bool probe);
-    void act(const QString &action, std::function<QString(Service &)> work);
+    // A quiet action (saving a control) doesn't mark the window busy, which
+    // would disable the slider being dragged, and runs even while another is.
+    void act(const QString &action, std::function<QString(Service &)> work, bool quiet = false);
     void apply(const Status &status);
 
     Service::Paths m_paths;
@@ -81,4 +89,9 @@ private:
     bool m_setupNeeded = false;
     QString m_problem;
     QString m_problemAction;
+    // Controls moved but not yet saved: camera id to key to value.
+    QHash<QString, QHash<QString, int>> m_pendingControls;
+    QTimer m_saveControls;
+    // The cameras seen so far, so one that appears gets its saved controls back.
+    QStringList m_present;
 };

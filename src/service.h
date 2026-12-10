@@ -49,6 +49,7 @@ public:
         QString dev = "/dev";
         QString byId = "/dev/v4l/by-id";
         QString relays = RelayStore::defaultPath();
+        QString controls = ControlStore::defaultPath();
         QString userUnits;      // ~/.config/systemd/user
         QString wireplumberDir; // ~/.config/wireplumber/wireplumber.conf.d
         QString lensBinary;     // what the relay unit runs
@@ -74,6 +75,14 @@ public:
     // Changes what a relay offers (size, fps, mirror, flip, rotate) and
     // restarts it if it's running, so apps get the new format.
     QString configureRelay(const QString &which, const QList<QPair<QString, QString>> &settings);
+
+    // Sets an image control ("brightness", "120") and remembers it for the
+    // camera, so it comes back when the camera is plugged in again.
+    QString setControl(const QString &which, const QString &key, const QString &value);
+    // Puts every control back to the camera's default and forgets the saved ones.
+    QString resetControls(const QString &which);
+    // Sets the controls saved for a camera; returns the keys it set.
+    QStringList applySavedControls(const Camera &camera);
 
     // Whether this user can make virtual cameras, which the one-time setup
     // grants; until then, turning compatibility mode on runs it first.

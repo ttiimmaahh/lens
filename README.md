@@ -36,6 +36,9 @@ lens watch                        print the status as a JSON line now and on eve
 lens relay on|off <camera>        turn compatibility mode on or off
 lens relay pause|resume <camera>  free the camera for another app, or take it back
 lens relay set <camera> key=value change what compatibility mode offers apps
+lens controls <camera> [--json]   list the camera's image controls
+lens controls <camera> key=value  change them (a number, on|off, a menu entry, or default)
+lens controls <camera> reset      put them all back to the camera's defaults
 lens setup                        the one-time setup compatibility mode needs (asks for a password once)
 lens default <camera>             make it the default camera
 ```
@@ -47,6 +50,16 @@ None of these need a display.
 `fps=1…120`, `mirror=on|off`, `flip=on|off`, and `rotate=0|90|180|270`, for
 example `lens relay set 1 size=720 fps=24 mirror=on`. The window's Output
 section and the bar card change the same settings.
+
+## Image controls
+
+The window's Image section has the controls the camera itself offers
+(brightness, contrast, white balance, exposure, focus, zoom, whatever its
+driver has), the same ones `v4l2-ctl --list-ctrls` shows. They change the
+camera for every app, need no password, and are kept per camera in
+`~/.config/lens/controls.json`. UVC cameras forget them when unplugged, so Lens
+sets them again whenever the camera appears: the window does, the bar widget's
+`lens watch` does, and the compatibility relay does as it starts.
 
 ## How compatibility mode works
 

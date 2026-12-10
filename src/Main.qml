@@ -529,6 +529,191 @@ ApplicationWindow {
                             }
                         }
 
+                        // Image controls: what the camera itself offers, set
+                        // live and remembered for the camera.
+                        ColumnLayout {
+                            id: image
+                            objectName: "imageControls"
+                            Layout.fillWidth: true
+                            visible: !!win.camera && win.camera.connected && controlCount > 0
+                            spacing: 2
+
+                            readonly property string cameraId: win.camera ? win.camera.id : ""
+                            // The delegates are made per control count, not per
+                            // status, so a look arriving mid-drag doesn't
+                            // replace the slider under the pointer.
+                            readonly property int controlCount: win.camera && win.camera.controls ? win.camera.controls.length : 0
+                            function control(index) { return win.camera && win.camera.controls ? win.camera.controls[index] : null }
+
+                            // Names for the controls most cameras have; any
+                            // other keeps the driver's own English name.
+                            function controlName(control) {
+                                const names = {
+                                    "brightness": qsTr("Brightness"),
+                                    "contrast": qsTr("Contrast"),
+                                    "saturation": qsTr("Saturation"),
+                                    "hue": qsTr("Hue"),
+                                    "gamma": qsTr("Gamma"),
+                                    "gain": qsTr("Gain"),
+                                    "sharpness": qsTr("Sharpness"),
+                                    "backlight_compensation": qsTr("Backlight compensation"),
+                                    "white_balance_automatic": qsTr("Automatic white balance"),
+                                    "white_balance_temperature_auto": qsTr("Automatic white balance"),
+                                    "white_balance_temperature": qsTr("White balance"),
+                                    "power_line_frequency": qsTr("Power line frequency"),
+                                    "auto_exposure": qsTr("Exposure"),
+                                    "exposure_auto": qsTr("Exposure"),
+                                    "exposure_time_absolute": qsTr("Exposure time"),
+                                    "exposure_absolute": qsTr("Exposure time"),
+                                    "exposure_dynamic_framerate": qsTr("Lower the frame rate in low light"),
+                                    "exposure_auto_priority": qsTr("Lower the frame rate in low light"),
+                                    "focus_absolute": qsTr("Focus"),
+                                    "focus_automatic_continuous": qsTr("Automatic focus"),
+                                    "focus_auto": qsTr("Automatic focus"),
+                                    "zoom_absolute": qsTr("Zoom"),
+                                    "pan_absolute": qsTr("Pan"),
+                                    "tilt_absolute": qsTr("Tilt")
+                                }
+                                return names[control.key] || control.name
+                            }
+                            function choiceName(label) {
+                                const names = {
+                                    "Disabled": qsTr("Off"),
+                                    "Auto": qsTr("Automatic"),
+                                    "Manual Mode": qsTr("Manual"),
+                                    "Aperture Priority Mode": qsTr("Automatic"),
+                                    "Shutter Priority Mode": qsTr("Shutter priority"),
+                                    "Auto Mode": qsTr("Automatic")
+                                }
+                                return names[label] || label
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 16
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignLeft
+                                        text: qsTr("Image")
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignLeft
+                                        wrapMode: Text.Wrap
+                                        color: win.muted
+                                        text: qsTr("Set on the camera itself, for every app, and set again whenever it's plugged in.")
+                                    }
+                                }
+                                Button {
+                                    objectName: "resetControlsButton"
+                                    text: qsTr("Reset")
+                                    flat: true
+                                    Material.roundedScale: theme.radius
+                                    enabled: !backend.busy && !!win.camera && win.camera.controlsChanged
+                                    focusPolicy: Qt.NoFocus
+                                    onClicked: backend.resetControls(image.cameraId)
+                                }
+                            }
+
+                            GridLayout {
+                                Layout.topMargin: 6
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 16
+                                rowSpacing: 4
+
+                                Repeater {
+                                    model: image.controlCount
+                                    delegate: Label {
+                                        required property int index
+                                        Layout.row: index
+                                        Layout.column: 0
+                                        readonly property var control: image.control(index)
+                                        text: control ? image.controlName(control) : ""
+                                        opacity: control && control.inactive ? 0.5 : 1
+                                    }
+                                }
+                                Repeater {
+                                    model: image.controlCount
+                                    delegate: Item {
+                                        id: cell
+                                        required property int index
+                                        readonly property var control: image.control(index)
+                                        readonly property string type: control ? control.type : ""
+                                        Layout.row: index
+                                        Layout.column: 1
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 360
+                                        implicitHeight: Math.max(slider.visible ? slider.implicitHeight : 0,
+                                                                 toggle.visible ? toggle.implicitHeight : 0,
+                                                                 menu.visible ? menu.implicitHeight : 0)
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            visible: cell.type === "int"
+                                            spacing: 8
+                                            Slider {
+                                                id: slider
+                                                objectName: cell.type === "int" ? "control_" + cell.control.key : ""
+                                                Layout.fillWidth: true
+                                                visible: cell.type === "int"
+                                                enabled: !!cell.control && !cell.control.inactive
+                                                focusPolicy: Qt.NoFocus
+                                                from: cell.control ? cell.control.min : 0
+                                                to: cell.control ? cell.control.max : 1
+                                                stepSize: cell.control ? cell.control.step : 1
+                                                snapMode: Slider.SnapAlways
+                                                value: cell.control ? cell.control.value : 0
+                                                onMoved: backend.setControl(image.cameraId, cell.control.key, Math.round(value))
+                                            }
+                                            Label {
+                                                Layout.preferredWidth: 48
+                                                horizontalAlignment: Text.AlignRight
+                                                color: win.muted
+                                                text: Math.round(slider.value).toLocaleString(Qt.locale(), 'f', 0)
+                                            }
+                                        }
+                                        Switch {
+                                            id: toggle
+                                            objectName: cell.type === "bool" ? "control_" + cell.control.key : ""
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: cell.type === "bool"
+                                            enabled: !!cell.control && !cell.control.inactive
+                                            focusPolicy: Qt.NoFocus
+                                            checked: !!cell.control && cell.control.value !== 0
+                                            onToggled: {
+                                                backend.setControl(image.cameraId, cell.control.key, checked ? 1 : 0)
+                                                checked = Qt.binding(() => !!cell.control && cell.control.value !== 0)
+                                            }
+                                        }
+                                        ComboBox {
+                                            id: menu
+                                            objectName: cell.type === "menu" ? "control_" + cell.control.key : ""
+                                            width: Math.min(parent.width, 240)
+                                            visible: cell.type === "menu"
+                                            enabled: !!cell.control && !cell.control.inactive
+                                            Material.roundedScale: theme.radius
+                                            focusPolicy: Qt.NoFocus
+                                            textRole: "label"
+                                            valueRole: "value"
+                                            model: cell.control && cell.type === "menu"
+                                                   ? cell.control.choices.map(c => ({ value: c.value, label: image.choiceName(c.label) }))
+                                                   : []
+                                            currentIndex: count > 0 && cell.control ? indexOfValue(cell.control.value) : -1
+                                            onActivated: {
+                                                backend.setControl(image.cameraId, cell.control.key, currentValue)
+                                                currentIndex = Qt.binding(() => count > 0 && cell.control ? indexOfValue(cell.control.value) : -1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Default camera.
                         RowLayout {
                             Layout.fillWidth: true
@@ -623,6 +808,8 @@ ApplicationWindow {
                                    : backend.problemAction === "disable" ? qsTr("Couldn't turn compatibility mode off: %1")
                                    : backend.problemAction === "default" ? qsTr("Couldn't make it the default: %1")
                                    : backend.problemAction === "configure" ? qsTr("Couldn't change the output: %1")
+                                   : backend.problemAction === "control" ? qsTr("Couldn't change the image: %1")
+                                   : backend.problemAction === "reset" ? qsTr("Couldn't reset the image: %1")
                                    : qsTr("Couldn't change the relay: %1")
                         return what.arg(backend.problem)
                     }

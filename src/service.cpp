@@ -340,6 +340,76 @@ QString Service::configureRelay(const QString &which, const QList<QPair<QString,
     return {};
 }
 
+QString Service::setControl(const QString &which, const QString &key, const QString &text) {
+    const Status status = collect();
+    const CameraStatus *entry = status.find(which);
+    if (!entry || !entry->connected)
+        return QString("No connected camera called %1").arg(which);
+    const Control *control = nullptr;
+    for (const Control &candidate : entry->camera.controls)
+        if (candidate.key == key)
+            control = &candidate;
+    if (!control) {
+        QStringList keys;
+        for (const Control &candidate : entry->camera.controls)
+            keys << candidate.key;
+        if (keys.isEmpty())
+            return QString("%1 has no image controls").arg(entry->camera.name);
+        return QString("%1 has no control called %2; it has %3").arg(entry->camera.name, key, keys.join(", "));
+    }
+    qint64 value = 0;
+    QString error;
+    if (!parseControlValue(*control, text, &value, &error))
+        return error;
+    if (!writeControl(entry->camera.devicePath, control->id, value, &error))
+        return QString("%1 refused %2=%3: %4").arg(entry->camera.name, key).arg(value).arg(error);
+
+    const ControlStore store(m_paths.controls);
+    auto saved = store.load(&error);
+    if (!error.isEmpty())
+        return QString("Couldn't read %1: %2").arg(store.path(), error);
+    if (value == control->defaultValue)
+        saved[entry->camera.serial].remove(key);
+    else
+        saved[entry->camera.serial].insert(key, value);
+    if (!store.save(saved, &error))
+        return QString("Couldn't save %1: %2").arg(store.path(), error);
+    return {};
+}
+
+QString Service::resetControls(const QString &which) {
+    const Status status = collect();
+    const CameraStatus *entry = status.find(which);
+    if (!entry || !entry->connected)
+        return QString("No connected camera called %1").arg(which);
+    // Numbers first, while the switches that govern them still allow it.
+    for (const bool governing : { false, true })
+        for (const Control &control : entry->camera.controls)
+            if ((control.type != Control::Integer) == governing && control.value != control.defaultValue)
+                writeControl(entry->camera.devicePath, control.id, control.defaultValue);
+
+    const ControlStore store(m_paths.controls);
+    QString error;
+    auto saved = store.load(&error);
+    if (!error.isEmpty())
+        return QString("Couldn't read %1: %2").arg(store.path(), error);
+    if (saved.remove(entry->camera.serial) && !store.save(saved, &error))
+        return QString("Couldn't save %1: %2").arg(store.path(), error);
+    return {};
+}
+
+QStringList Service::applySavedControls(const Camera &camera) {
+    if (camera.loopback || camera.devicePath.isEmpty())
+        return {};
+    const auto saved = ControlStore(m_paths.controls).load().value(camera.serial);
+    if (saved.isEmpty())
+        return {};
+    const QList<Control> controls = camera.controls.isEmpty() ? readControls(camera.devicePath) : camera.controls;
+    return applyControls(controls, saved, [&](const Control &control, qint64 value) {
+        return control.value == value || writeControl(camera.devicePath, control.id, value);
+    });
+}
+
 QString Service::setDefault(const QString &which) {
     const Status status = collect(m_probe.isEmpty() ? probeCameras(m_paths.sys, m_paths.dev, m_paths.byId) : m_probe);
     const CameraStatus *entry = status.find(which);
@@ -370,6 +440,9 @@ QString Service::runRelay(int device) {
     // The camera's size decides the width when the relay scales it.
     Camera source;
     probeDevice(relay->source, &source);
+    // A camera that was just plugged in has forgotten its image settings.
+    source.serial = relay->serial;
+    applySavedControls(source);
 
     std::vector<QByteArray> storage { "lens-relay" };
     for (const QString &argument : relayPipeline(*relay, source.width, source.height))
@@ -535,6 +608,29 @@ QJsonObject statusToJson(const Status &status) {
             relay.insert("outputHeight", size.height());
         }
         camera.insert("relay", relay);
+        QJsonArray controls;
+        for (const Control &control : entry.camera.controls) {
+            QJsonObject object {
+                { "key", control.key },
+                { "name", control.name },
+                { "id", double(control.id) },
+                { "type", control.type == Control::Boolean ? "bool" : control.type == Control::Menu ? "menu" : "int" },
+                { "min", double(control.minimum) },
+                { "max", double(control.maximum) },
+                { "step", double(control.step) },
+                { "default", double(control.defaultValue) },
+                { "value", double(control.value) },
+                { "inactive", control.inactive },
+            };
+            if (control.type == Control::Menu) {
+                QJsonArray choices;
+                for (const ControlChoice &choice : control.choices)
+                    choices.append(QJsonObject { { "value", double(choice.value) }, { "label", choice.label } });
+                object.insert("choices", choices);
+            }
+            controls.append(object);
+        }
+        camera.insert("controls", controls);
         cameras.append(camera);
     }
     QJsonObject json {

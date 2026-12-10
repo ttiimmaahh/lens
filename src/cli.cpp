@@ -1,7 +1,9 @@
 #include "cli.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTextStream>
 
 #include <cstdio>
@@ -21,6 +23,11 @@ const char *usage =
     "                                         change what compatibility mode offers:\n"
     "                                         size=camera|1080|720|540|360 fps=<n> mirror=on|off\n"
     "                                         flip=on|off rotate=0|90|180|270\n"
+    "       lens controls <camera> [--json]   list the camera's image controls\n"
+    "       lens controls <camera> <control>=<value>...\n"
+    "                                         change them (a number, on|off, a menu entry, or default);\n"
+    "                                         Lens sets them again whenever the camera is plugged in\n"
+    "       lens controls <camera> reset      put them all back to the camera's defaults\n"
     "       lens default <camera>             make it the default camera\n"
     "       lens setup                        the one-time setup compatibility mode needs (asks for a password)\n"
     "       lens --help | --version\n"
@@ -98,13 +105,104 @@ int watch() {
         std::fputc('\n', stdout);
         std::fflush(stdout);
     };
+    // UVC cameras forget their image controls when unplugged, so each camera
+    // that appears (or is here when the watch starts) gets its saved ones back.
+    QStringList present;
+    auto restoreControls = [&] {
+        QStringList now;
+        for (const Camera &camera : service.lastProbe()) {
+            now << camera.serial;
+            if (!present.contains(camera.serial) && !service.applySavedControls(camera).isEmpty())
+                probe = true; // the values shown have changed
+        }
+        present = now;
+    };
     QObject::connect(&watcher, &DeviceWatcher::devicesChanged, [&] {
         probe = true;
         print();
+        restoreControls();
+        if (probe)
+            print();
     });
     QObject::connect(&watcher, &DeviceWatcher::usageChanged, print);
     print();
+    restoreControls();
+    if (probe)
+        print();
     return QCoreApplication::exec();
+}
+
+QString describeControl(const Control &control) {
+    QString range;
+    switch (control.type) {
+    case Control::Boolean:
+        range = "on|off";
+        break;
+    case Control::Menu: {
+        QStringList labels;
+        for (const ControlChoice &choice : control.choices)
+            labels << QString("%1=%2").arg(choice.value).arg(choice.label);
+        range = labels.join(", ");
+        break;
+    }
+    case Control::Integer:
+        range = QString("%1…%2").arg(control.minimum).arg(control.maximum);
+        if (control.step > 1)
+            range += QString(" step %1").arg(control.step);
+        break;
+    }
+    auto shown = [&](qint64 value) {
+        if (control.type == Control::Boolean)
+            return QString(value ? "on" : "off");
+        for (const ControlChoice &choice : control.choices)
+            if (choice.value == value)
+                return choice.label;
+        return QString::number(value);
+    };
+    QString line = QString("%1 = %2  (%3; default %4)").arg(control.key, shown(control.value), range, shown(control.defaultValue));
+    if (control.inactive)
+        line += "  inactive";
+    return line;
+}
+
+int act(const QString &problem);
+
+int controls(const QStringList &arguments) {
+    // arguments: <camera> [--json | reset | key=value...]
+    Service service;
+    const QString which = arguments.value(0);
+    const QStringList rest = arguments.mid(1);
+    if (rest == QStringList { "reset" })
+        return act(service.resetControls(which));
+    if (rest.isEmpty() || rest == QStringList { "--json" }) {
+        const Status status = service.collect();
+        const CameraStatus *entry = status.find(which);
+        if (!entry || !entry->connected)
+            return act(QString("No connected camera called %1").arg(which));
+        if (!rest.isEmpty()) {
+            const QJsonObject json = statusToJson(Status { { *entry }, status.pipewireOk, status.setupNeeded, {} });
+            out() << QJsonDocument(json.value("cameras").toArray().first().toObject().value("controls").toArray())
+                         .toJson(QJsonDocument::Indented);
+        } else if (entry->camera.controls.isEmpty()) {
+            out() << entry->camera.name << " has no image controls.\n";
+        } else {
+            for (const Control &control : entry->camera.controls)
+                out() << describeControl(control) << "\n";
+        }
+        out().flush();
+        return 0;
+    }
+    for (const QString &argument : rest) {
+        const qsizetype equals = argument.indexOf('=');
+        if (equals <= 0) {
+            err() << "lens: controls look like brightness=10, not " << argument << "\n";
+            err().flush();
+            return 2;
+        }
+        if (const QString problem = service.setControl(which, argument.left(equals), argument.mid(equals + 1)); !problem.isEmpty())
+            return act(problem);
+    }
+    return 0;
 }
 
 int act(const QString &problem) {
@@ -118,7 +216,7 @@ int act(const QString &problem) {
 } // namespace
 
 bool isCliCommand(const QStringList &arguments) {
-    static const QStringList commands { "status", "watch", "relay", "default", "setup", "help", "--help", "-h", "--version", "-v" };
+    static const QStringList commands { "status", "watch", "relay", "controls", "default", "setup", "help", "--help", "-h", "--version", "-v" };
     return !arguments.isEmpty() && commands.contains(arguments.first());
 }
 
@@ -147,6 +245,8 @@ int runCli(const QStringList &arguments) {
         }
         return act(service.setup());
     }
+    if (command == "controls" && arguments.size() >= 2)
+        return controls(arguments.mid(1));
     if (command == "default" && arguments.size() == 2) {
         Service service;
         return act(service.setDefault(arguments[1]));

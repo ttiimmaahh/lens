@@ -141,6 +141,8 @@ QList<Camera> probeCameras(const QString &sysRoot, const QString &devRoot, const
         const QString serial = serialFromById(QFileInfo(camera.byIdPath).fileName());
         camera.serial = safeSerial(serial.isEmpty() ? node : serial);
         camera.holders = holdersOf(camera.devicePath);
+        if (!camera.loopback)
+            camera.controls = readControls(camera.devicePath);
         cameras << camera;
     }
     std::sort(cameras.begin(), cameras.end(), [](const Camera &a, const Camera &b) {

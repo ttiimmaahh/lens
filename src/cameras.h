@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "controls.h"
+
 // What the kernel says about the cameras on this machine: every V4L2 node that
 // captures video, its current format, and which processes have it open. The
 // roots are parameters so the tests can hand in a fake /sys, /dev and /proc.
@@ -43,6 +45,7 @@ struct Camera {
     FrameRate rate;
 
     QList<Holder> holders;
+    QList<Control> controls; // image controls; none for a loopback, whose controls are the writer's
 };
 
 // The card name V4L2 reports, tidied: UVC devices often say "Cam Link 4K: Cam Link 4K".

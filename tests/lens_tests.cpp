@@ -16,6 +16,7 @@
 
 #include "backend.h"
 #include "cameras.h"
+#include "controls.h"
 #include "pipewire.h"
 #include "relays.h"
 #include "service.h"
@@ -388,6 +389,113 @@ private slots:
         QCOMPARE(loaded.rotate, 180);
     }
 
+    void controlKeysFollowV4l2Ctl() {
+        QCOMPARE(controlKey("Brightness"), QString("brightness"));
+        QCOMPARE(controlKey("White Balance, Automatic"), QString("white_balance_automatic"));
+        QCOMPARE(controlKey("Exposure Time, Absolute"), QString("exposure_time_absolute"));
+        QCOMPARE(controlKey("  Power Line Frequency  "), QString("power_line_frequency"));
+    }
+
+    void controlValuesAreChecked() {
+        Control brightness;
+        brightness.key = "brightness";
+        brightness.minimum = -64;
+        brightness.maximum = 64;
+        brightness.defaultValue = 0;
+        Control gain = brightness;
+        gain.key = "gain";
+        gain.minimum = 0;
+        gain.maximum = 100;
+        gain.step = 10;
+        Control automatic;
+        automatic.key = "white_balance_automatic";
+        automatic.type = Control::Boolean;
+        automatic.maximum = 1;
+        automatic.defaultValue = 1;
+        Control power;
+        power.key = "power_line_frequency";
+        power.type = Control::Menu;
+        power.maximum = 2;
+        power.defaultValue = 1;
+        power.choices = { { 0, "Disabled" }, { 2, "60 Hz" } }; // 50 Hz left out by the driver
+
+        qint64 value = 0;
+        QString error;
+        QVERIFY(parseControlValue(brightness, "-20", &value, &error));
+        QCOMPARE(value, -20);
+        QVERIFY(!parseControlValue(brightness, "65", &value, &error));
+        QCOMPARE(error, QString("brightness is -64 to 64"));
+        QVERIFY(!parseControlValue(brightness, "bright", &value, &error));
+        QVERIFY(parseControlValue(brightness, "default", &value, &error));
+        QCOMPARE(value, 0);
+
+        QVERIFY(parseControlValue(gain, "30", &value, &error));
+        QVERIFY(!parseControlValue(gain, "35", &value, &error));
+        QVERIFY(error.contains("steps of 10"));
+
+        QVERIFY(parseControlValue(automatic, "off", &value, &error));
+        QCOMPARE(value, 0);
+        QVERIFY(parseControlValue(automatic, "On", &value, &error));
+        QCOMPARE(value, 1);
+        QVERIFY(!parseControlValue(automatic, "2", &value, &error));
+
+        QVERIFY(parseControlValue(power, "60 Hz", &value, &error));
+        QCOMPARE(value, 2);
+        QVERIFY(parseControlValue(power, "60_hz", &value, &error));
+        QVERIFY(parseControlValue(power, "0", &value, &error));
+        QCOMPARE(value, 0);
+        QVERIFY(!parseControlValue(power, "1", &value, &error));
+        QCOMPARE(error, QString("power_line_frequency is one of 0 (Disabled), 2 (60 Hz)"));
+    }
+
+    void savedControlsGoBackSwitchesFirst() {
+        Control exposure;
+        exposure.key = "exposure_time_absolute";
+        exposure.maximum = 1000;
+        Control automatic;
+        automatic.key = "auto_exposure";
+        automatic.type = Control::Menu;
+        automatic.maximum = 3;
+        automatic.choices = { { 1, "Manual Mode" }, { 3, "Aperture Priority Mode" } };
+        Control focus;
+        focus.key = "focus_absolute";
+        focus.maximum = 10;
+
+        QStringList order;
+        const QStringList applied = applyControls(
+            { exposure, automatic, focus },
+            { { "exposure_time_absolute", 300 }, { "auto_exposure", 1 }, { "focus_absolute", 99 }, { "zoom_absolute", 2 } },
+            [&](const Control &control, qint64 value) {
+                order << QString("%1=%2").arg(control.key).arg(value);
+                return true;
+            });
+        // The switch first, so the exposure time is allowed; the focus no
+        // longer fits the camera and the zoom isn't one it has.
+        QCOMPARE(order, QStringList({ "auto_exposure=1", "exposure_time_absolute=300" }));
+        QCOMPARE(applied, QStringList({ "auto_exposure", "exposure_time_absolute" }));
+    }
+
+    void controlsSurviveARoundTrip() {
+        QTemporaryDir dir;
+        const ControlStore store(dir.filePath("lens/controls.json"));
+        QString error;
+        QVERIFY(store.load(&error).isEmpty());
+        QVERIFY(error.isEmpty());
+        QMap<QString, QMap<QString, qint64>> cameras;
+        cameras["Elgato_Cam_Link_4K_0004D2F3D5000"] = { { "brightness", -20 }, { "contrast", 140 } };
+        cameras["video0"] = {}; // nothing changed: not written
+        QVERIFY(store.save(cameras, &error));
+        const auto loaded = store.load(&error);
+        QVERIFY(error.isEmpty());
+        QCOMPARE(loaded.size(), 1);
+        QCOMPARE(loaded.value("Elgato_Cam_Link_4K_0004D2F3D5000").value("brightness"), -20);
+        QCOMPARE(loaded.value("Elgato_Cam_Link_4K_0004D2F3D5000").value("contrast"), 140);
+
+        QVERIFY(write(store.path(), "{ not json"));
+        QVERIFY(store.load(&error).isEmpty());
+        QVERIFY(!error.isEmpty());
+    }
+
     void wireplumberRuleHidesRelayedCamerasBySerial() {
         QVERIFY(wireplumberRule({}).isEmpty());
         Relay usb;
@@ -660,6 +768,20 @@ private slots:
         capture.relayState = "off";
         capture.useDevice = "/dev/video32";
         capture.nodeId = 12;
+        Control brightness;
+        brightness.key = "brightness";
+        brightness.name = "Brightness";
+        brightness.minimum = -128;
+        brightness.maximum = 127;
+        brightness.value = 20;
+        Control power;
+        power.key = "power_line_frequency";
+        power.name = "Power Line Frequency";
+        power.type = Control::Menu;
+        power.maximum = 2;
+        power.value = 2;
+        power.choices = { { 0, "Disabled" }, { 1, "50 Hz" }, { 2, "60 Hz" } };
+        capture.camera.controls = { brightness, power };
         CameraStatus laptop;
         laptop.camera.serial = "video50";
         laptop.camera.name = "Hardware ISP Camera";
@@ -702,10 +824,22 @@ private slots:
         // The capture card's broadcast rate gets the fix offered.
         QVERIFY(hint->isVisible());
         QCOMPARE(users->property("text").toString(), QString("No app is using this camera."));
+        // The capture card's own controls, as it reports them, with a reset
+        // because one is off its default.
+        auto *image = item(window->contentItem(), "imageControls");
+        auto *slider = item(window->contentItem(), "control_brightness");
+        auto *menu = item(window->contentItem(), "control_power_line_frequency");
+        auto *reset = item(window->contentItem(), "resetControlsButton");
+        QVERIFY(image && slider && menu && reset);
+        QVERIFY(image->isVisible());
+        QCOMPARE(slider->property("value").toDouble(), 20.0);
+        QCOMPARE(menu->property("currentText").toString(), QString("60 Hz"));
+        QVERIFY(reset->property("enabled").toBool());
 
         QTest::keyClick(window, Qt::Key_Down);
         QTRY_COMPARE(name->property("text").toString(), QString("Hardware ISP Camera"));
         QVERIFY(!hint->isVisible());
+        QVERIFY(!image->isVisible()); // a loopback's controls are its writer's
         QCOMPARE(users->property("text").toString(), QString("Google Chrome"));
         auto *defaultButton = item(window->contentItem(), "defaultButton");
         QVERIFY(defaultButton);
