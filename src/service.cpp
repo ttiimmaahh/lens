@@ -239,6 +239,19 @@ QString Service::enableRelay(const QString &which) {
         runCommand("systemctl", { "--user", "restart", "wireplumber.service" });
     if (!runCommand("systemctl", { "--user", "enable", "--now", relay.unitName() }, &error))
         return QString("Couldn't start the relay: %1").arg(error);
+
+    // Return once apps can see the new camera (WirePlumber takes a moment
+    // after a restart), and keep it the default if the original was.
+    const bool wasDefault = entry->isDefault;
+    for (int i = 0; i < 40; ++i) {
+        const PipeWireState pipewire = readPipeWire();
+        if (const PipeWireCamera *node = pipewire.forDevice(relay.loopbackPath())) {
+            if (wasDefault)
+                runCommand("wpctl", { "set-default", QString::number(node->nodeId) });
+            break;
+        }
+        usleep(250 * 1000);
+    }
     return {};
 }
 
@@ -379,8 +392,11 @@ QString Service::makeLoopback(const Relay &relay) {
     }
     if (!canMakeLoopbacks())
         return QString("Lens can't make virtual cameras until its one-time setup has run (`lens setup`)");
+    // Not exclusive_caps: a device that says it captures only once the relay
+    // writes looks output-only when it's made, at login, and PipeWire never
+    // looks again, so apps would never see it.
     QString error;
-    if (!runCommand("v4l2loopback-ctl", { "add", "-n", relay.loopbackLabel(), "-x", "1", "-b", "4", path }, &error))
+    if (!runCommand("v4l2loopback-ctl", { "add", "-n", relay.loopbackLabel(), "-x", "0", "-b", "4", path }, &error))
         return QString("Couldn't make the virtual camera: %1").arg(error);
     // udev gives this user the new device a moment after the kernel makes it.
     for (int i = 0; i < 40 && access(QFile::encodeName(path).constData(), R_OK | W_OK) != 0; ++i)
