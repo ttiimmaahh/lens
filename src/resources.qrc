@@ -2,7 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="CameraPreview.qml">CameraPreview.qml</file>
-        <file alias="lens.svg">../share/lens.svg</file>
+        <file alias="lens.png">../share/icons/lens-256.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
     </qresource>

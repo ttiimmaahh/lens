@@ -1,3 +1,5 @@
+<img src="share/icons/lens-128.png" alt="" width="96" align="right">
+
 # Lens
 
 ![Lens showing a capture card in compatibility mode](docs/screenshot.png)

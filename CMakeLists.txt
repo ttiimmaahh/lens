@@ -36,5 +36,9 @@ set_tests_properties(lens_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen
 include(GNUInstallDirs)
 install(TARGETS lens RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/lens.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES share/lens.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+# The icon is artwork, so it ships as PNGs at the sizes launchers ask for.
+foreach(size 32 48 64 128 256 512)
+  install(FILES share/icons/lens-${size}.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+          RENAME lens.png)
+endforeach()
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/lens)
