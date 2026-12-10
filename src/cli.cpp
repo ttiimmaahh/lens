@@ -17,6 +17,10 @@ const char *usage =
     "       lens watch                        print the status as a JSON line now and on every change\n"
     "       lens relay on|off <camera>        turn compatibility mode on or off\n"
     "       lens relay pause|resume <camera>  free the camera for another app, or take it back\n"
+    "       lens relay set <camera> <setting>=<value>...\n"
+    "                                         change what compatibility mode offers:\n"
+    "                                         size=camera|1080|720|540|360 fps=<n> mirror=on|off\n"
+    "                                         flip=on|off rotate=0|90|180|270\n"
     "       lens default <camera>             make it the default camera\n"
     "       lens setup                        the one-time setup compatibility mode needs (asks for a password)\n"
     "       lens --help | --version\n"
@@ -146,6 +150,20 @@ int runCli(const QStringList &arguments) {
     if (command == "default" && arguments.size() == 2) {
         Service service;
         return act(service.setDefault(arguments[1]));
+    }
+    if (command == "relay" && arguments.size() >= 4 && arguments[1] == "set") {
+        QList<QPair<QString, QString>> settings;
+        for (const QString &argument : arguments.mid(3)) {
+            const qsizetype equals = argument.indexOf('=');
+            if (equals <= 0) {
+                err() << "lens: settings look like size=720, not " << argument << "\n";
+                err().flush();
+                return 2;
+            }
+            settings.append({ argument.left(equals), argument.mid(equals + 1) });
+        }
+        Service service;
+        return act(service.configureRelay(arguments[2], settings));
     }
     if (command == "relay" && arguments.size() == 3) {
         const QString verb = arguments[1];

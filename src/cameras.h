@@ -60,6 +60,10 @@ QString safeSerial(const QString &raw);
 QList<Camera> probeCameras(const QString &sysRoot = "/sys/class/video4linux", const QString &devRoot = "/dev",
                            const QString &byIdRoot = "/dev/v4l/by-id");
 
+// What one device says about itself (name, format, rate), without holders
+// or by-id lookups; false when it can't be opened or doesn't capture.
+bool probeDevice(const QString &devicePath, Camera *camera);
+
 // The by-id link under byIdRoot that resolves to devicePath, or an empty string.
 QString byIdLinkFor(const QString &devicePath, const QString &byIdRoot);
 

@@ -321,6 +321,71 @@ private slots:
         QVERIFY(pipeline.contains("video/x-raw,framerate=30/1"));
         QVERIFY(pipeline.contains("video/x-raw,format=NV12"));
         QVERIFY(pipeline.contains("device=/dev/video60"));
+        QVERIFY(!pipeline.contains("videoflip"));
+        QVERIFY(!pipeline.contains("videoscale"));
+
+        relay.mirror = true;
+        relay.rotate = 90;
+        relay.height = 720;
+        const QStringList turned = relayPipeline(relay, 1920, 1080);
+        QVERIFY(turned.contains("method=clockwise"));
+        QVERIFY(turned.contains("method=horizontal-flip"));
+        QVERIFY(turned.contains("video/x-raw,width=400,height=720,pixel-aspect-ratio=1/1"));
+    }
+
+    void relaySettingsAreCheckedAndApplied() {
+        Relay relay;
+        QString error;
+        QVERIFY(applyRelaySetting(&relay, "size", "720p", &error));
+        QCOMPARE(relay.height, 720);
+        QVERIFY(applyRelaySetting(&relay, "size", "camera", &error));
+        QCOMPARE(relay.height, 0);
+        QVERIFY(applyRelaySetting(&relay, "fps", "24", &error));
+        QCOMPARE(relay.fps, 24);
+        QVERIFY(applyRelaySetting(&relay, "mirror", "on", &error));
+        QVERIFY(relay.mirror);
+        QVERIFY(applyRelaySetting(&relay, "rotate", "-90", &error));
+        QCOMPARE(relay.rotate, 270);
+        QVERIFY(!applyRelaySetting(&relay, "rotate", "45", &error));
+        QVERIFY(!applyRelaySetting(&relay, "fps", "29.97", &error));
+        QVERIFY(!applyRelaySetting(&relay, "size", "721", &error));
+        QVERIFY(!applyRelaySetting(&relay, "mirror", "sideways", &error));
+        QVERIFY(!applyRelaySetting(&relay, "zoom", "2", &error));
+    }
+
+    void relayOutputKeepsShapeAndAlignment() {
+        Relay relay;
+        QCOMPARE(relayOutputSize(relay, 1920, 1080), QSize(1920, 1080));
+        relay.height = 720;
+        QCOMPARE(relayOutputSize(relay, 1920, 1080), QSize(1280, 720));
+        relay.height = 540;
+        QCOMPARE(relayOutputSize(relay, 1920, 1080), QSize(960, 540));
+        // Turned sideways, a 16:9 picture is tall, and its width stays a multiple of 16.
+        relay.height = 720;
+        relay.rotate = 90;
+        QCOMPARE(relayOutputSize(relay, 1920, 1080), QSize(400, 720));
+        relay.height = 0;
+        QCOMPARE(relayOutputSize(relay, 1920, 1080), QSize(1080, 1920));
+    }
+
+    void relaySettingsSurviveARoundTrip() {
+        QTemporaryDir dir;
+        const RelayStore store(dir.filePath("relays.json"));
+        Relay relay;
+        relay.serial = "s";
+        relay.source = "/dev/video1";
+        relay.device = 60;
+        relay.fps = 24;
+        relay.height = 720;
+        relay.mirror = true;
+        relay.rotate = 180;
+        QVERIFY(store.save({ relay }));
+        const Relay loaded = store.load().value(0);
+        QCOMPARE(loaded.fps, 24);
+        QCOMPARE(loaded.height, 720);
+        QVERIFY(loaded.mirror);
+        QVERIFY(!loaded.flip);
+        QCOMPARE(loaded.rotate, 180);
     }
 
     void wireplumberRuleHidesRelayedCamerasBySerial() {

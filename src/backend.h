@@ -49,6 +49,8 @@ public:
     Q_INVOKABLE void pauseRelay(const QString &id);
     Q_INVOKABLE void resumeRelay(const QString &id);
     Q_INVOKABLE void makeDefault(const QString &id);
+    // One output setting: "size", "fps", "mirror", "flip" or "rotate".
+    Q_INVOKABLE void configureRelay(const QString &id, const QString &key, const QString &value);
     Q_INVOKABLE void clearProblem();
 
     // For tests: show this status as if a look had returned it.

@@ -286,6 +286,35 @@ BarWidget {
             onClicked: root.lens(["relay", checked ? "off" : "on", String(cameraBlock.modelData.id)])
           }
 
+          // The two output settings worth changing in a hurry; the rest are in the window.
+          Dropdown {
+            width: parent.width
+            visible: cameraBlock.relay.state === "running" || cameraBlock.relay.state === "paused"
+            label: strings.t("output.size")
+            value: String(cameraBlock.relay.height || 0)
+            options: [
+              { value: "0", label: strings.t("output.camera") },
+              { value: "1080", label: "1080p" },
+              { value: "720", label: "720p" },
+              { value: "540", label: "540p" },
+              { value: "360", label: "360p" }
+            ]
+            enabled: !root.working
+            onChanged: function(v) { root.lens(["relay", "set", String(cameraBlock.modelData.id), "size=" + v]) }
+          }
+
+          Dropdown {
+            width: parent.width
+            visible: cameraBlock.relay.state === "running" || cameraBlock.relay.state === "paused"
+            label: strings.t("output.fps")
+            value: String(cameraBlock.relay.fps || 30)
+            options: [15, 24, 25, 30, 50, 60].map(function(fps) {
+              return { value: String(fps), label: strings.t("output.fpsValue").arg(Commons.I18n.formatNumber(fps, 0)) }
+            })
+            enabled: !root.working
+            onChanged: function(v) { root.lens(["relay", "set", String(cameraBlock.modelData.id), "fps=" + v]) }
+          }
+
           Button {
             visible: cameraBlock.relay.state === "running" || cameraBlock.relay.state === "paused"
             text: cameraBlock.relay.state === "paused" ? strings.t("compat.resume") : strings.t("compat.pause")

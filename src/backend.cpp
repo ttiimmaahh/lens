@@ -126,6 +126,10 @@ void Backend::makeDefault(const QString &id) {
     act("default", [id](Service &s) { return s.setDefault(id); });
 }
 
+void Backend::configureRelay(const QString &id, const QString &key, const QString &value) {
+    act("configure", [id, key, value](Service &s) { return s.configureRelay(id, { { key, value } }); });
+}
+
 void Backend::clearProblem() {
     if (m_problem.isEmpty() && m_problemAction.isEmpty())
         return;
@@ -164,6 +168,12 @@ QVariantMap Backend::cameraToVariant(const CameraStatus &camera) {
         { "relayName", camera.hasRelay ? camera.relay.loopbackLabel() : QString() },
         { "relayDevice", camera.hasRelay ? camera.relay.loopbackPath() : QString() },
         { "relayFps", camera.hasRelay ? camera.relay.fps : 0 },
+        { "relayHeight", camera.hasRelay ? camera.relay.height : 0 },
+        { "relayMirror", camera.hasRelay && camera.relay.mirror },
+        { "relayFlip", camera.hasRelay && camera.relay.flip },
+        { "relayRotate", camera.hasRelay ? camera.relay.rotate : 0 },
+        { "relayWidth", camera.hasRelay ? relayOutputSize(camera.relay, camera.camera.width, camera.camera.height).width() : 0 },
+        { "relayOutputHeight", camera.hasRelay ? relayOutputSize(camera.relay, camera.camera.width, camera.camera.height).height() : 0 },
         { "useDevice", camera.useDevice },
         { "isDefault", camera.isDefault },
         { "canBeDefault", camera.nodeId != 0 },

@@ -402,6 +402,133 @@ ApplicationWindow {
                             }
                         }
 
+                        // What compatibility mode offers apps.
+                        ColumnLayout {
+                            id: output
+                            objectName: "outputSettings"
+                            Layout.fillWidth: true
+                            visible: !!win.camera && win.camera.relay !== "off"
+                            spacing: 2
+
+                            readonly property string cameraId: win.camera ? win.camera.id : ""
+                            function set(key, value) { backend.configureRelay(cameraId, key, String(value)) }
+
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                text: qsTr("Output")
+                                font.bold: true
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                wrapMode: Text.Wrap
+                                color: win.muted
+                                text: win.camera && win.camera.relayWidth
+                                      ? qsTr("Apps get %1 × %2 at %3 fps. An app already using the camera may need to choose it again after a change.")
+                                            .arg(win.camera.relayWidth.toLocaleString(Qt.locale(), 'f', 0))
+                                            .arg(win.camera.relayOutputHeight.toLocaleString(Qt.locale(), 'f', 0))
+                                            .arg(win.camera.relayFps.toLocaleString(Qt.locale(), 'f', 0))
+                                      : ""
+                            }
+
+                            GridLayout {
+                                Layout.topMargin: 6
+                                columns: 2
+                                columnSpacing: 16
+                                rowSpacing: 4
+
+                                Label { text: qsTr("Size") }
+                                ComboBox {
+                                    objectName: "sizeBox"
+                                    Layout.preferredWidth: 240
+                                    Material.roundedScale: theme.radius
+                                    enabled: !backend.busy
+                                    focusPolicy: Qt.NoFocus
+                                    textRole: "label"
+                                    valueRole: "value"
+                                    model: [
+                                        { value: 0, label: qsTr("Same as the camera") },
+                                        { value: 1080, label: "1080p" },
+                                        { value: 720, label: "720p" },
+                                        { value: 540, label: "540p" },
+                                        { value: 360, label: "360p" }
+                                    ]
+                                    currentIndex: indexOfValue(win.camera ? win.camera.relayHeight : 0)
+                                    onActivated: {
+                                        output.set("size", currentValue)
+                                        currentIndex = Qt.binding(() => indexOfValue(win.camera ? win.camera.relayHeight : 0))
+                                    }
+                                }
+
+                                Label { text: qsTr("Frame rate") }
+                                ComboBox {
+                                    objectName: "rateBox"
+                                    Layout.preferredWidth: 240
+                                    Material.roundedScale: theme.radius
+                                    enabled: !backend.busy
+                                    focusPolicy: Qt.NoFocus
+                                    textRole: "label"
+                                    valueRole: "value"
+                                    model: [15, 24, 25, 30, 50, 60].map(fps => ({
+                                        value: fps,
+                                        label: qsTr("%1 fps").arg(fps.toLocaleString(Qt.locale(), 'f', 0))
+                                    }))
+                                    currentIndex: indexOfValue(win.camera ? win.camera.relayFps : 30)
+                                    onActivated: {
+                                        output.set("fps", currentValue)
+                                        currentIndex = Qt.binding(() => indexOfValue(win.camera ? win.camera.relayFps : 30))
+                                    }
+                                }
+
+                                Label { text: qsTr("Rotate") }
+                                ComboBox {
+                                    objectName: "rotateBox"
+                                    Layout.preferredWidth: 240
+                                    Material.roundedScale: theme.radius
+                                    enabled: !backend.busy
+                                    focusPolicy: Qt.NoFocus
+                                    textRole: "label"
+                                    valueRole: "value"
+                                    model: [
+                                        { value: 0, label: qsTr("Upright") },
+                                        { value: 90, label: qsTr("90° clockwise") },
+                                        { value: 180, label: qsTr("180°") },
+                                        { value: 270, label: qsTr("90° counterclockwise") }
+                                    ]
+                                    currentIndex: indexOfValue(win.camera ? win.camera.relayRotate : 0)
+                                    onActivated: {
+                                        output.set("rotate", currentValue)
+                                        currentIndex = Qt.binding(() => indexOfValue(win.camera ? win.camera.relayRotate : 0))
+                                    }
+                                }
+
+                                Label { text: qsTr("Mirror") }
+                                Switch {
+                                    objectName: "mirrorSwitch"
+                                    checked: !!win.camera && win.camera.relayMirror
+                                    enabled: !backend.busy
+                                    focusPolicy: Qt.NoFocus
+                                    onToggled: {
+                                        output.set("mirror", checked ? "on" : "off")
+                                        checked = Qt.binding(() => !!win.camera && win.camera.relayMirror)
+                                    }
+                                }
+
+                                Label { text: qsTr("Flip vertically") }
+                                Switch {
+                                    objectName: "flipSwitch"
+                                    checked: !!win.camera && win.camera.relayFlip
+                                    enabled: !backend.busy
+                                    focusPolicy: Qt.NoFocus
+                                    onToggled: {
+                                        output.set("flip", checked ? "on" : "off")
+                                        checked = Qt.binding(() => !!win.camera && win.camera.relayFlip)
+                                    }
+                                }
+                            }
+                        }
+
                         // Default camera.
                         RowLayout {
                             Layout.fillWidth: true
@@ -495,6 +622,7 @@ ApplicationWindow {
                         const what = backend.problemAction === "enable" ? qsTr("Couldn't turn compatibility mode on: %1")
                                    : backend.problemAction === "disable" ? qsTr("Couldn't turn compatibility mode off: %1")
                                    : backend.problemAction === "default" ? qsTr("Couldn't make it the default: %1")
+                                   : backend.problemAction === "configure" ? qsTr("Couldn't change the output: %1")
                                    : qsTr("Couldn't change the relay: %1")
                         return what.arg(backend.problem)
                     }

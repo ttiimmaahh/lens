@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
@@ -27,7 +28,13 @@ struct Relay {
     QString source;  // the device to read: its /dev/v4l/by-id path when it has one
     QString name;    // the camera's name; the loopback is called "<name> (Lens)"
     int device = 0;  // the loopback's number: /dev/video<device>
-    int fps = 30;
+
+    // What the relay offers, which apps see as the camera's format.
+    int fps = 30;     // a whole rate, so browsers take it
+    int height = 0;   // the picture's height after rotating; 0 keeps the camera's
+    bool mirror = false; // left and right swapped, as in a mirror
+    bool flip = false;   // upside down
+    int rotate = 0;      // clockwise: 0, 90, 180 or 270
 
     QString loopbackPath() const { return QString("/dev/video%1").arg(device); }
     QString loopbackLabel() const;
@@ -66,10 +73,24 @@ int freeLoopback(const QList<Relay> &relays, const QString &devRoot = "/dev");
 // space and ._()- only, at most 31 characters.
 QString safeLabel(const QString &name);
 
-// The GStreamer pipeline for gst-launch-1.0: decode whatever the camera sends,
-// drop to a whole frame rate, and write NV12 into the loopback, the format
-// Chrome reads from the laptop camera's loopback too.
-QStringList relayPipeline(const Relay &relay);
+// The GStreamer pipeline for gst-launch-1.0: take the camera's picture, drop
+// to a whole frame rate, turn and scale it as the relay asks, and write NV12
+// into the loopback, the format Chrome reads from the laptop camera's
+// loopback too. The camera's size, when known, decides the scaled width.
+QStringList relayPipeline(const Relay &relay, int sourceWidth = 0, int sourceHeight = 0);
+
+// The size the relay writes, from the camera's: rotated, then scaled to
+// relay.height with the width a multiple of 16, which every reader handles.
+QSize relayOutputSize(const Relay &relay, int sourceWidth, int sourceHeight);
+
+// Applies one setting from the command line or the window ("fps", "size",
+// "mirror", "flip", "rotate") to a relay. False, with the reason, when the
+// value isn't one Lens takes.
+bool applyRelaySetting(Relay *relay, const QString &key, const QString &value, QString *error);
+
+// The sizes and rates offered in the window and the bar.
+const QList<int> &relayHeights(); // 0 (the camera's own), 1080, 720, 540, 360
+const QList<int> &relayRates();
 
 // The user unit template, ~/.config/systemd/user/lens-relay@.service.
 QString relayUnitTemplate(const QString &lensBinary);

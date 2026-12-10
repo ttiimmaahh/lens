@@ -20,5 +20,9 @@
   "compat.pause": "Pause",
   "compat.resume": "Resume",
   "working": "Working… a password prompt may appear",
-  "failed": "That didn't work: %1"
+  "failed": "That didn't work: %1",
+  "output.size": "Size",
+  "output.fps": "Frame rate",
+  "output.camera": "Same as the camera",
+  "output.fpsValue": "%1 fps"
 }

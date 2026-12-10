@@ -34,13 +34,19 @@ lens [open]                       open the window
 lens status [--json]              list the cameras
 lens watch                        print the status as a JSON line now and on every change
 lens relay on|off <camera>        turn compatibility mode on or off
-lens setup                        the one-time setup compatibility mode needs (asks for a password once)
 lens relay pause|resume <camera>  free the camera for another app, or take it back
+lens relay set <camera> key=value change what compatibility mode offers apps
+lens setup                        the one-time setup compatibility mode needs (asks for a password once)
 lens default <camera>             make it the default camera
 ```
 
 A `<camera>` is its number in `lens status`, its id, or its `/dev/video` path.
 None of these need a display.
+
+`lens relay set` takes `size=camera|1080|720|540|360` (or any even height),
+`fps=1…120`, `mirror=on|off`, `flip=on|off`, and `rotate=0|90|180|270`, for
+example `lens relay set 1 size=720 fps=24 mirror=on`. The window's Output
+section and the bar card change the same settings.
 
 ## How compatibility mode works
 
@@ -52,7 +58,8 @@ None of these need a display.
   login), and v4l2loopback loaded at boot. After that nothing asks for a
   password.
 - The user unit `lens-relay@60.service` runs `lens relay run 60`, a GStreamer
-  pipeline from the camera into the loopback at 30 fps. Pausing it frees the
+  pipeline from the camera into the loopback at 30 fps, or at the size,
+  rate, and orientation chosen under Output. Pausing it frees the
   camera (for OBS at full rate, say) without a password.
 - `~/.config/wireplumber/wireplumber.conf.d/60-lens-relays.conf` hides the
   original camera, by USB serial, so apps don't pick the feed that fails.

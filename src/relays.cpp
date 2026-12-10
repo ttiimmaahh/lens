@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -46,9 +47,14 @@ QList<Relay> RelayStore::load(QString *error) const {
         relay.name = object.value("name").toString();
         relay.device = object.value("device").toInt();
         relay.fps = object.value("fps").toInt(30);
+        relay.height = object.value("height").toInt(0);
+        relay.mirror = object.value("mirror").toBool(false);
+        relay.flip = object.value("flip").toBool(false);
+        relay.rotate = object.value("rotate").toInt(0);
         // A hand-edited file mustn't point a relay at a device Lens doesn't own.
         if (relay.serial.isEmpty() || relay.source.isEmpty() || relay.device < firstLoopback
-            || relay.device > lastLoopback || relay.fps < 1 || relay.fps > 120)
+            || relay.device > lastLoopback || relay.fps < 1 || relay.fps > 120 || relay.height < 0
+            || relay.height > 4320 || relay.rotate % 90 != 0)
             continue;
         relays << relay;
     }
@@ -64,6 +70,10 @@ bool RelayStore::save(const QList<Relay> &relays, QString *error) const {
             { "name", relay.name },
             { "device", relay.device },
             { "fps", relay.fps },
+            { "height", relay.height },
+            { "mirror", relay.mirror },
+            { "flip", relay.flip },
+            { "rotate", ((relay.rotate % 360) + 360) % 360 },
         });
     }
     QDir().mkpath(QFileInfo(m_path).absolutePath());
@@ -110,19 +120,106 @@ QString safeLabel(const QString &name) {
     return label.isEmpty() ? QStringLiteral("Camera") : label;
 }
 
-QStringList relayPipeline(const Relay &relay) {
-    // videoconvert passes the camera's own NV12 through untouched when it has
-    // it, and converts only when it doesn't.
-    return {
-        "-q",
-        "v4l2src", "device=" + relay.source,
-        "!", "videorate",
-        "!", QString("video/x-raw,framerate=%1/1").arg(relay.fps),
-        "!", "videoconvert",
-        "!", "video/x-raw,format=NV12",
-        "!", "queue",
-        "!", "v4l2sink", "device=" + relay.loopbackPath(), "sync=false",
+QSize relayOutputSize(const Relay &relay, int sourceWidth, int sourceHeight) {
+    const bool sideways = relay.rotate == 90 || relay.rotate == 270;
+    int width = sideways ? sourceHeight : sourceWidth;
+    int height = sideways ? sourceWidth : sourceHeight;
+    if (relay.height > 0 && width > 0 && height > 0 && relay.height != height) {
+        // A multiple of 16: an odd row width gets misread by apps reading
+        // the loopback, and the picture comes out sheared.
+        width = qMax(16, int(qRound(double(width) * relay.height / height / 16.0)) * 16);
+        height = relay.height;
+    }
+    return { width, height };
+}
+
+QStringList relayPipeline(const Relay &relay, int sourceWidth, int sourceHeight) {
+    QStringList pipeline { "-q", "v4l2src", "device=" + relay.source };
+    pipeline << "!" << "videorate" << "!" << QString("video/x-raw,framerate=%1/1").arg(relay.fps);
+    // Turning works on the camera's own format, before the one conversion.
+    static const QHash<int, QString> turns { { 90, "clockwise" }, { 180, "rotate-180" }, { 270, "counterclockwise" } };
+    if (turns.contains(relay.rotate))
+        pipeline << "!" << "videoflip" << "method=" + turns.value(relay.rotate);
+    if (relay.mirror)
+        pipeline << "!" << "videoflip" << "method=horizontal-flip";
+    if (relay.flip)
+        pipeline << "!" << "videoflip" << "method=vertical-flip";
+    if (relay.height > 0) {
+        const QSize size = relayOutputSize(relay, sourceWidth, sourceHeight);
+        // Without the camera's size, the height alone keeps its shape.
+        const QString caps = sourceWidth > 0
+            ? QString("video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1").arg(size.width()).arg(size.height())
+            : QString("video/x-raw,height=%1,pixel-aspect-ratio=1/1").arg(relay.height);
+        pipeline << "!" << "videoscale" << "!" << caps;
+    }
+    // videoconvert passes the camera's own NV12 through untouched when it
+    // has it, and converts only when it doesn't.
+    pipeline << "!" << "videoconvert" << "!" << "video/x-raw,format=NV12" << "!" << "queue"
+             << "!" << "v4l2sink" << "device=" + relay.loopbackPath() << "sync=false";
+    return pipeline;
+}
+
+const QList<int> &relayHeights() {
+    static const QList<int> heights { 0, 1080, 720, 540, 360 };
+    return heights;
+}
+
+const QList<int> &relayRates() {
+    static const QList<int> rates { 15, 24, 25, 30, 50, 60 };
+    return rates;
+}
+
+bool applyRelaySetting(Relay *relay, const QString &key, const QString &rawValue, QString *error) {
+    const QString value = rawValue.trimmed().toLower();
+    auto onOff = [&](bool *target) {
+        static const QStringList on { "on", "true", "yes", "1" }, off { "off", "false", "no", "0" };
+        if (on.contains(value))
+            *target = true;
+        else if (off.contains(value))
+            *target = false;
+        else {
+            *error = QString("%1 takes on or off, not %2").arg(key, rawValue);
+            return false;
+        }
+        return true;
     };
+    bool number = false;
+    if (key == "fps") {
+        const int fps = value.toInt(&number);
+        if (!number || fps < 1 || fps > 120) {
+            *error = QString("fps takes a whole number from 1 to 120, not %1").arg(rawValue);
+            return false;
+        }
+        relay->fps = fps;
+        return true;
+    }
+    if (key == "size" || key == "height") {
+        QString text = value;
+        if (text.endsWith('p'))
+            text.chop(1);
+        const int height = text == "camera" || text == "native" || text == "same" ? 0 : text.toInt(&number);
+        if ((!number && height != 0) || height < 0 || height > 4320 || height % 2) {
+            *error = QString("size takes camera or an even height such as 720, not %1").arg(rawValue);
+            return false;
+        }
+        relay->height = height;
+        return true;
+    }
+    if (key == "mirror")
+        return onOff(&relay->mirror);
+    if (key == "flip")
+        return onOff(&relay->flip);
+    if (key == "rotate") {
+        const int degrees = value.toInt(&number);
+        if (!number || degrees % 90 != 0) {
+            *error = QString("rotate takes 0, 90, 180 or 270, not %1").arg(rawValue);
+            return false;
+        }
+        relay->rotate = ((degrees % 360) + 360) % 360;
+        return true;
+    }
+    *error = QString("Unknown setting %1: use size, fps, mirror, flip or rotate").arg(key);
+    return false;
 }
 
 QString relayUnitTemplate(const QString &lensBinary) {

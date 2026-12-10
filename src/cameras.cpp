@@ -111,6 +111,16 @@ QString byIdLinkFor(const QString &devicePath, const QString &byIdRoot) {
     return {};
 }
 
+bool probeDevice(const QString &devicePath, Camera *camera) {
+    const int fd = ::open(QFile::encodeName(devicePath).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    const bool captures = query(fd, camera);
+    ::close(fd);
+    camera->devicePath = devicePath;
+    return captures;
+}
+
 QList<Camera> probeCameras(const QString &sysRoot, const QString &devRoot, const QString &byIdRoot) {
     QList<Camera> cameras;
     const QStringList nodes = QDir(sysRoot).entryList({"video*"}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);

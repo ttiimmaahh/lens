@@ -20,5 +20,9 @@
   "compat.pause": "Pause",
   "compat.resume": "Genoptag",
   "working": "Arbejder… der kan komme en adgangskodeprompt",
-  "failed": "Det virkede ikke: %1"
+  "failed": "Det virkede ikke: %1",
+  "output.size": "Størrelse",
+  "output.fps": "Billedhastighed",
+  "output.camera": "Som kameraet",
+  "output.fpsValue": "%1 fps"
 }

@@ -71,6 +71,9 @@ public:
     QString pauseRelay(const QString &which);
     QString resumeRelay(const QString &which);
     QString setDefault(const QString &which);
+    // Changes what a relay offers (size, fps, mirror, flip, rotate) and
+    // restarts it if it's running, so apps get the new format.
+    QString configureRelay(const QString &which, const QList<QPair<QString, QString>> &settings);
 
     // Whether this user can make virtual cameras, which the one-time setup
     // grants; until then, turning compatibility mode on runs it first.

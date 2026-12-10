@@ -313,6 +313,33 @@ QString Service::resumeRelay(const QString &which) {
     return {};
 }
 
+QString Service::configureRelay(const QString &which, const QList<QPair<QString, QString>> &settings) {
+    const Status status = collect(m_probe.isEmpty() ? probeCameras(m_paths.sys, m_paths.dev, m_paths.byId) : m_probe);
+    const CameraStatus *entry = status.find(which);
+    if (!entry || !entry->hasRelay)
+        return QString("%1 isn't in compatibility mode").arg(which);
+    const RelayStore store(m_paths.relays);
+    QString error;
+    QList<Relay> relays = store.load(&error);
+    if (!error.isEmpty())
+        return QString("Couldn't read %1: %2").arg(store.path(), error);
+    for (Relay &relay : relays) {
+        if (relay.device != entry->relay.device)
+            continue;
+        // All or nothing: one bad value changes none of them.
+        Relay changed = relay;
+        for (const auto &setting : settings)
+            if (!applyRelaySetting(&changed, setting.first, setting.second, &error))
+                return error;
+        relay = changed;
+    }
+    if (!store.save(relays, &error))
+        return QString("Couldn't save %1: %2").arg(store.path(), error);
+    if (entry->relayState == "running" && !runCommand("systemctl", { "--user", "restart", entry->relay.unitName() }, &error))
+        return QString("Couldn't restart the relay: %1").arg(error);
+    return {};
+}
+
 QString Service::setDefault(const QString &which) {
     const Status status = collect(m_probe.isEmpty() ? probeCameras(m_paths.sys, m_paths.dev, m_paths.byId) : m_probe);
     const CameraStatus *entry = status.find(which);
@@ -340,8 +367,12 @@ QString Service::runRelay(int device) {
 
     // argv[0] is "lens-relay", so holdersOf() can tell this process from an
     // app using the camera.
+    // The camera's size decides the width when the relay scales it.
+    Camera source;
+    probeDevice(relay->source, &source);
+
     std::vector<QByteArray> storage { "lens-relay" };
-    for (const QString &argument : relayPipeline(*relay))
+    for (const QString &argument : relayPipeline(*relay, source.width, source.height))
         storage.push_back(argument.toUtf8());
     std::vector<char *> argv;
     for (QByteArray &argument : storage)
@@ -495,6 +526,13 @@ QJsonObject statusToJson(const Status &status) {
             relay.insert("device", entry.relay.loopbackPath());
             relay.insert("name", entry.relay.loopbackLabel());
             relay.insert("fps", entry.relay.fps);
+            relay.insert("height", entry.relay.height);
+            relay.insert("mirror", entry.relay.mirror);
+            relay.insert("flip", entry.relay.flip);
+            relay.insert("rotate", entry.relay.rotate);
+            const QSize size = relayOutputSize(entry.relay, entry.camera.width, entry.camera.height);
+            relay.insert("width", size.width());
+            relay.insert("outputHeight", size.height());
         }
         camera.insert("relay", relay);
         cameras.append(camera);
