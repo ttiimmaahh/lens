@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lens
+Comment=See and manage your cameras: who is using them, the default, and compatibility mode
+Comment[da]=Se og styr dine kameraer: hvem bruger dem, standardkameraet og kompatibilitetstilstand
+Exec=lens open
+Icon=lens
+Terminal=false
+Categories=AudioVideo;Video;Utility;
+StartupWMClass=lens
