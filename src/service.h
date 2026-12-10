@@ -19,7 +19,7 @@ struct CameraStatus {
     bool connected = true;
     bool hasRelay = false;
     Relay relay;
-    QString relayState;   // "off", "running", "paused", "waiting" (on, camera unplugged)
+    QString relayState;   // "off", "running", "starting", "paused", "waiting" (on, camera unplugged)
     bool isDefault = false;
     QStringList users;    // the apps using it, by name
     QString useDevice;    // what apps should open: the loopback when relayed, else the original

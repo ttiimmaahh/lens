@@ -66,7 +66,7 @@ BarWidget {
 
   function compatLine(cam) {
     var relay = cam.relay || {}
-    if (relay.state === "running")
+    if (relay.state === "running" || relay.state === "starting")
       return strings.t("compat.running").arg(String(relay.name || "").slice(0, 40)).arg(rate(relay.fps))
     if (relay.state === "paused") return strings.t("compat.paused")
     if (relay.state === "waiting") return strings.t("compat.waiting")
@@ -289,7 +289,7 @@ BarWidget {
           // The two output settings worth changing in a hurry; the rest are in the window.
           Dropdown {
             width: parent.width
-            visible: cameraBlock.relay.state === "running" || cameraBlock.relay.state === "paused"
+            visible: cameraBlock.relay.state !== "off" && cameraBlock.relay.state !== "waiting"
             label: strings.t("output.size")
             value: String(cameraBlock.relay.height || 0)
             options: [
@@ -305,7 +305,7 @@ BarWidget {
 
           Dropdown {
             width: parent.width
-            visible: cameraBlock.relay.state === "running" || cameraBlock.relay.state === "paused"
+            visible: cameraBlock.relay.state !== "off" && cameraBlock.relay.state !== "waiting"
             label: strings.t("output.fps")
             value: String(cameraBlock.relay.fps || 30)
             options: [15, 24, 25, 30, 50, 60].map(function(fps) {
@@ -316,7 +316,7 @@ BarWidget {
           }
 
           Button {
-            visible: cameraBlock.relay.state === "running" || cameraBlock.relay.state === "paused"
+            visible: cameraBlock.relay.state !== "off" && cameraBlock.relay.state !== "waiting"
             text: cameraBlock.relay.state === "paused" ? strings.t("compat.resume") : strings.t("compat.pause")
             bordered: true
             enabled: !root.working

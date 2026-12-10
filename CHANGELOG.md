@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- The preview shows what apps get from compatibility mode, and follows a
+  change to mirror, flip, rotation, or size instead of switching to the raw
+  camera and taking it from the relay. That had left the relay stuck and
+  the preview scrambled.
+- Turning on mirror, flip, or rotation no longer stops compatibility mode
+  (v4l2loopback refused the frames videoflip handed it).
+- A mirror or flip change no longer cuts off an app that is using the camera.
+- A relay that is restarting shows as starting, not paused.
+
 ## 0.0.1
 
 The first release.

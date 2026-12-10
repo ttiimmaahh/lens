@@ -320,10 +320,11 @@ private slots:
         const QStringList pipeline = relayPipeline(relay);
         QVERIFY(pipeline.contains("device=/dev/v4l/by-id/usb-X-video-index0"));
         QVERIFY(pipeline.contains("video/x-raw,framerate=30/1"));
-        QVERIFY(pipeline.contains("video/x-raw,format=NV12"));
+        QVERIFY(pipeline.contains("video/x-raw,format=NV12,colorimetry=2:4:7:1"));
         QVERIFY(pipeline.contains("device=/dev/video60"));
         QVERIFY(!pipeline.contains("videoflip"));
         QVERIFY(!pipeline.contains("videoscale"));
+        QVERIFY(!pipeline.contains("video/x-raw,format=I420")); // nothing to turn: no extra conversion
 
         relay.mirror = true;
         relay.rotate = 90;
@@ -331,6 +332,9 @@ private slots:
         const QStringList turned = relayPipeline(relay, 1920, 1080);
         QVERIFY(turned.contains("method=clockwise"));
         QVERIFY(turned.contains("method=horizontal-flip"));
+        // Turned in I420, converted to NV12 only at the end.
+        QVERIFY(turned.indexOf("video/x-raw,format=I420") < turned.indexOf("method=clockwise"));
+        QVERIFY(turned.lastIndexOf("video/x-raw,format=NV12,colorimetry=2:4:7:1") > turned.indexOf("method=horizontal-flip"));
         QVERIFY(turned.contains("video/x-raw,width=400,height=720,pixel-aspect-ratio=1/1"));
     }
 

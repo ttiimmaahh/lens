@@ -146,8 +146,13 @@ QStringList relayPipeline(const Relay &relay, int sourceWidth, int sourceHeight)
             pipeline << "!" << "jpegdec";
     }
     pipeline << "!" << "videorate" << "!" << QString("video/x-raw,framerate=%1/1").arg(relay.fps);
-    // Turning works on the camera's own format, before the one conversion.
     static const QHash<int, QString> turns { { 90, "clockwise" }, { 180, "rotate-180" }, { 270, "counterclockwise" } };
+    // Turning and scaling happen in I420, and the picture is converted to
+    // NV12 only at the end: v4l2sink stops with "failed to acquire a buffer:
+    // eos" (v4l2loopback 0.15) when videoflip hands it NV12 directly. An
+    // untouched picture still goes through in the camera's own format.
+    if (turns.contains(relay.rotate) || relay.mirror || relay.flip || relay.height > 0)
+        pipeline << "!" << "videoconvert" << "!" << "video/x-raw,format=I420";
     if (turns.contains(relay.rotate))
         pipeline << "!" << "videoflip" << "method=" + turns.value(relay.rotate);
     if (relay.mirror)
@@ -164,7 +169,11 @@ QStringList relayPipeline(const Relay &relay, int sourceWidth, int sourceHeight)
     }
     // videoconvert passes the camera's own NV12 through untouched when it
     // has it, and converts only when it doesn't.
-    pipeline << "!" << "videoconvert" << "!" << "video/x-raw,format=NV12" << "!" << "queue"
+    // The colorimetry is fixed too (sRGB, 2:4:7:1, the one v4l2loopback
+    // reports to readers): it won't change the format
+    // while an app is reading, so a relay restarted for a mirror or a flip
+    // must write exactly what it wrote before, or the app's camera stops.
+    pipeline << "!" << "videoconvert" << "!" << "video/x-raw,format=NV12,colorimetry=2:4:7:1" << "!" << "queue"
              << "!" << "v4l2sink" << "device=" + relay.loopbackPath() << "sync=false";
     return pipeline;
 }

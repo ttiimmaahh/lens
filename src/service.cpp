@@ -142,7 +142,13 @@ Status Service::build(const QList<Camera> &probe) {
     auto finish = [&](CameraStatus &entry) {
         if (entry.hasRelay) {
             const QString active = systemctlUser("is-active", entry.relay.unitName());
-            entry.relayState = !entry.connected ? "waiting" : active == "active" ? "running" : "paused";
+            // A relay being restarted (after a settings change, or retrying
+            // for a busy camera) is starting, not paused: only a stopped unit
+            // means the user freed the camera.
+            entry.relayState = !entry.connected                                                     ? "waiting"
+                : active == "active"                                                                  ? "running"
+                : active == "activating" || active == "reloading" || active == "deactivating"         ? "starting"
+                                                                                                      : "paused";
         } else {
             entry.relayState = "off";
         }
@@ -263,7 +269,7 @@ QString Service::disableRelay(const QString &which) {
     if (!entry->hasRelay)
         return {};
     const Relay relay = entry->relay;
-    const bool wasRunning = entry->relayState == "running";
+    const bool wasRunning = entry->relayState == "running" || entry->relayState == "starting";
 
     // The relay lets go of the loopback before it is removed.
     runCommand("systemctl", { "--user", "disable", "--now", relay.unitName() });
@@ -350,7 +356,8 @@ QString Service::configureRelay(const QString &which, const QList<QPair<QString,
     }
     if (!store.save(relays, &error))
         return QString("Couldn't save %1: %2").arg(store.path(), error);
-    if (entry->relayState == "running" && !runCommand("systemctl", { "--user", "restart", entry->relay.unitName() }, &error))
+    if ((entry->relayState == "running" || entry->relayState == "starting")
+        && !runCommand("systemctl", { "--user", "restart", entry->relay.unitName() }, &error))
         return QString("Couldn't restart the relay: %1").arg(error);
     return {};
 }
