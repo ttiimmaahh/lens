@@ -2,7 +2,7 @@
 
 # Lens
 
-![Lens showing a capture card in compatibility mode](docs/screenshot.png)
+![Lens showing a capture card in compatibility mode, with its output settings and image controls](docs/screenshot.png)
 
 Lens shows the cameras on an Omarchy machine: their real format, which app is
 using each one, and which is the default. It also fixes the camera browsers
@@ -11,8 +11,37 @@ Chrome's camera support can't take. **Compatibility mode** offers such a camera
 again, at 30 fps, as a separate camera ("Cam Link 4K (Lens)") that works
 everywhere.
 
-A bar widget shows when a camera is in use and changes the default camera and
-compatibility mode without opening the window.
+- **Output** chooses what compatibility mode offers apps: size, frame rate,
+  rotation, mirror, and flip.
+- **Capture** chooses the mode it asks the camera for, when the camera offers
+  more than one.
+- **Image** has the camera's own controls (brightness, contrast, white
+  balance, exposure, focus, zoom, whatever it has), for every app, kept per
+  camera and set again when it's plugged back in.
+
+A bar widget shows when a camera is in use and changes the default camera,
+compatibility mode, and its size and frame rate without opening the window.
+
+## Install
+
+Lens isn't in Omarchy's package repository yet. Each
+[release](https://github.com/ttiimmaahh/lens/releases) has a build for Arch
+(and so Omarchy) that unpacks into `~/.local`:
+
+```
+curl -LO https://github.com/ttiimmaahh/lens/releases/download/v0.0.1/lens-0.0.1-x86_64.tar.gz
+tar -xzf lens-0.0.1-x86_64.tar.gz -C ~/.local --strip-components=1
+```
+
+It needs Qt 6 (`qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-wayland`)
+and GStreamer's good plugins, which Omarchy has, and for compatibility mode
+`v4l2loopback-dkms` and `v4l2loopback-utils`:
+
+```
+omarchy-pkg-add v4l2loopback-dkms v4l2loopback-utils
+```
+
+Lens is then in the app launcher, and `lens` on the command line.
 
 ## Shortcuts
 
@@ -84,10 +113,18 @@ It needs `v4l2loopback-dkms`, `v4l2loopback-utils`, and GStreamer's good plugins
 
 ## Bar widget
 
-`bar-widget/` is the Omarchy shell plugin. Until it's packaged, copy it to
-`~/.config/omarchy/plugins/<username>.lens/` (set its `id` to match) and run
-`omarchy bar put <username>.lens --section right`. Left click opens the card,
-right click opens Lens.
+`bar-widget/` is the Omarchy shell plugin, installed with Lens to
+`share/lens/bar-widget`. Until it's in the plugin marketplace, copy it to
+`~/.config/omarchy/plugins/<username>.lens/`, set its `id` in `manifest.json`
+to match, and put it on the bar:
+
+```
+cp -r ~/.local/share/lens/bar-widget ~/.config/omarchy/plugins/$USER.lens
+sed -i "s/\"ttiimmaahh.lens\"/\"$USER.lens\"/" ~/.config/omarchy/plugins/$USER.lens/manifest.json
+omarchy bar put $USER.lens --section right
+```
+
+Left click opens the card; right click opens Lens.
 
 ## Building
 
@@ -96,3 +133,14 @@ bin/build
 bin/test
 cmake --install build --prefix ~/.local
 ```
+
+It needs `cmake`, a C++ compiler, and Qt 6's base, declarative, multimedia,
+SVG, and Wayland modules. CI builds and tests every push on Arch.
+
+## Releasing
+
+The version lives in `CMakeLists.txt`. To release, set it there and in
+`bar-widget/manifest.json`, add its entry to `CHANGELOG.md`, commit, and push a
+tag: `git tag v0.0.2 && git push origin v0.0.2`. The release workflow checks
+the tag matches the version, builds, tests, and publishes the release with the
+tarball, its checksum, and the changelog entry as the notes.

@@ -1,0 +1,83 @@
+name: Release
+
+# Pushing a tag such as v0.0.1 builds Lens, runs the tests, and publishes a
+# GitHub release with the built files and the version's CHANGELOG.md entry.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test and publish
+    runs-on: ubuntu-latest
+    # Built against Arch's Qt, which is what Omarchy runs.
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git and the GitHub CLI
+        run: pacman -Syu --noconfirm --needed git github-cli
+
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the version
+        id: version
+        run: |
+          version="$(sed -n 's/^project(lens VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag $GITHUB_REF_NAME doesn't match the version in CMakeLists.txt ($version)." >&2
+            exit 1
+          fi
+          if ! grep -qx "## $version" CHANGELOG.md; then
+            echo "CHANGELOG.md has no entry for $version." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install the dependencies
+        run: |
+          pacman -S --noconfirm --needed base-devel cmake dbus \
+            qt6-base qt6-declarative qt6-multimedia qt6-svg qt6-wayland \
+            gstreamer gst-plugins-base gst-plugins-good pipewire
+
+      - name: Set up a user and a locale like a desktop's
+        run: |
+          useradd -m tester
+          groupadd other
+          usermod -aG other tester
+          chown -R tester .
+          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+          locale-gen
+
+      - name: Build
+        run: su tester -c bin/build
+
+      - name: Test
+        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+      - name: Package
+        # The files a package would put under /usr, as a tarball that unpacks
+        # into ~/.local (or /usr) with --strip-components=1.
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          name="lens-$version-x86_64"
+          DESTDIR="$PWD/stage" cmake --install build --prefix /usr
+          tar -czf "$name.tar.gz" -C stage --transform "s,^usr,$name," usr
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          # The release notes are the version's entry in CHANGELOG.md.
+          awk -v heading="## $version" '$0 == heading { found = 1; next } found && /^## / { exit } found' \
+            CHANGELOG.md > notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          version="${{ steps.version.outputs.version }}"
+          gh release create "$GITHUB_REF_NAME" \
+            "lens-$version-x86_64.tar.gz" "lens-$version-x86_64.tar.gz.sha256" \
+            --title "Lens $version" --notes-file notes.md --verify-tag

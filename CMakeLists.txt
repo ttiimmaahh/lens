@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(lens LANGUAGES CXX)
+# The one place the version lives; a release tag (v0.0.1) must match it.
+project(lens VERSION 0.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +21,7 @@ target_include_directories(lens_core PUBLIC src)
 target_link_libraries(lens_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Multimedia)
 target_compile_options(lens_core PUBLIC -Wall -Wextra)
+target_compile_definitions(lens_core PUBLIC LENS_VERSION="${PROJECT_VERSION}")
 
 add_executable(lens src/main.cpp src/resources.qrc)
 target_link_libraries(lens PRIVATE lens_core)
@@ -42,3 +44,5 @@ foreach(size 32 48 64 128 256 512)
           RENAME lens.png)
 endforeach()
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/lens)
+# The bar widget, for copying into ~/.config/omarchy/plugins until it's in the marketplace.
+install(DIRECTORY bar-widget/ DESTINATION ${CMAKE_INSTALL_DATADIR}/lens/bar-widget)

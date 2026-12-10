@@ -600,7 +600,7 @@ private slots:
         lens.start();
         QVERIFY(lens.waitForFinished());
         QCOMPARE(lens.exitCode(), 0);
-        QVERIFY(lens.readAllStandardOutput().startsWith("lens "));
+        QCOMPARE(lens.readAllStandardOutput().trimmed(), QByteArray("lens " LENS_VERSION));
         lens.setArguments({ "relay", "explode", "1" });
         lens.start();
         QVERIFY(lens.waitForFinished());

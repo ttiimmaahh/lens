@@ -28,7 +28,7 @@ int main(int argc, char *argv[]) {
     if (isCliCommand(arguments)) {
         QCoreApplication app(argc, argv);
         app.setApplicationName("lens");
-        app.setApplicationVersion("0.1.0");
+        app.setApplicationVersion(LENS_VERSION);
         return runCli(arguments);
     }
     if (!arguments.isEmpty() && arguments.first() != "open") {
@@ -38,7 +38,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("lens");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(LENS_VERSION);
 
     // Matches the window to lens.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
