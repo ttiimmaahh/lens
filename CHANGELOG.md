@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.2
 
 - The preview shows what apps get from compatibility mode, and follows a
   change to mirror, flip, rotation, or size instead of switching to the raw
@@ -16,7 +16,7 @@
 - A relay that couldn't start tries again after one second, not ten.
 - The window shows which version is running, at the bottom of the camera
   list and in the shortcuts (`?`). A build from git between releases says
-  how far past the release it is, such as `0.0.1+6.gabc1234`.
+  how far past the release it is, such as `0.0.2+6.gabc1234`.
 
 ## 0.0.1
 

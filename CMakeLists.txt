@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # The one place the version lives; a release tag (v0.0.1) must match it.
-project(lens VERSION 0.0.1 LANGUAGES CXX)
+project(lens VERSION 0.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,8 @@ target_link_libraries(lens_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Multimedia)
 target_compile_options(lens_core PUBLIC -Wall -Wextra)
 # A build between releases says how far past the release it is
-# ("0.0.1+6.gabc1234", "+dirty" with uncommitted changes), so the window and
+# ("0.0.2+6.gabc1234"; "0.0.3-pre+1.gabc1234" once bumped for the next
+# release; "dirty" with uncommitted changes), so the window and
 # `lens --version` tell an installed release from a newer checkout. A build
 # of the release tag, or outside git, is just the version.
 set(LENS_VERSION "${PROJECT_VERSION}")
@@ -36,8 +37,11 @@ if(GIT_FOUND)
     set(lens_ahead "${CMAKE_MATCH_2}")
     set(lens_hash "${CMAKE_MATCH_3}")
     set(lens_dirty "${CMAKE_MATCH_4}")
-    if(NOT lens_ahead EQUAL 0)
-      set(LENS_VERSION "${lens_tag}+${lens_ahead}.g${lens_hash}")
+    if(NOT lens_tag VERSION_EQUAL PROJECT_VERSION)
+      # Bumped for the next release but not tagged yet.
+      set(LENS_VERSION "${PROJECT_VERSION}-pre+${lens_ahead}.g${lens_hash}")
+    elseif(NOT lens_ahead EQUAL 0)
+      set(LENS_VERSION "${PROJECT_VERSION}+${lens_ahead}.g${lens_hash}")
     endif()
     if(lens_dirty)
       if(lens_ahead EQUAL 0)

@@ -29,8 +29,8 @@ Lens isn't in Omarchy's package repository yet. Each
 (and so Omarchy) that unpacks into `~/.local`:
 
 ```
-curl -LO https://github.com/ttiimmaahh/lens/releases/download/v0.0.1/lens-0.0.1-x86_64.tar.gz
-tar -xzf lens-0.0.1-x86_64.tar.gz -C ~/.local --strip-components=1
+curl -LO https://github.com/ttiimmaahh/lens/releases/download/v0.0.2/lens-0.0.2-x86_64.tar.gz
+tar -xzf lens-0.0.2-x86_64.tar.gz -C ~/.local --strip-components=1
 ```
 
 It needs Qt 6 (`qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-wayland`)
@@ -141,8 +141,8 @@ SVG, and Wayland modules. CI builds and tests every push on Arch.
 
 The version lives in `CMakeLists.txt`. A build from git between releases
 reports how far past the last release it is (`lens --version` gives
-`lens 0.0.1+6.gabc1234`); a build of a release tag reports the version alone. To release, set it there and in
+`lens 0.0.2+6.gabc1234`); a build of a release tag reports the version alone. To release, set it there and in
 `bar-widget/manifest.json`, add its entry to `CHANGELOG.md`, commit, and push a
-tag: `git tag v0.0.2 && git push origin v0.0.2`. The release workflow checks
+tag: `git tag v0.0.3 && git push origin v0.0.3`. The release workflow checks
 the tag matches the version, builds, tests, and publishes the release with the
 tarball, its checksum, and the changelog entry as the notes.
