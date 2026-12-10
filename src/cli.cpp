@@ -22,7 +22,8 @@ const char *usage =
     "       lens relay set <camera> <setting>=<value>...\n"
     "                                         change what compatibility mode offers:\n"
     "                                         size=camera|1080|720|540|360 fps=<n> mirror=on|off\n"
-    "                                         flip=on|off rotate=0|90|180|270\n"
+    "                                         flip=on|off rotate=0|90|180|270 mode=camera|<mode>\n"
+    "       lens modes <camera> [--json]      list the modes the camera offers, for mode=\n"
     "       lens controls <camera> [--json]   list the camera's image controls\n"
     "       lens controls <camera> <control>=<value>...\n"
     "                                         change them (a number, on|off, a menu entry, or default);\n"
@@ -167,6 +168,30 @@ QString describeControl(const Control &control) {
 
 int act(const QString &problem);
 
+int modes(const QString &which, bool json) {
+    Service service;
+    const Status status = service.collect();
+    const CameraStatus *entry = status.find(which);
+    if (!entry || !entry->connected)
+        return act(QString("No connected camera called %1").arg(which));
+    if (json) {
+        const QJsonObject object = statusToJson(Status { { *entry }, status.pipewireOk, status.setupNeeded, {} });
+        out() << QJsonDocument(object.value("cameras").toArray().first().toObject().value("modes").toArray())
+                     .toJson(QJsonDocument::Indented);
+    } else if (entry->camera.modes.isEmpty()) {
+        out() << entry->camera.name << " offers no modes Lens can choose between.\n";
+    } else {
+        for (const CaptureMode &mode : entry->camera.modes) {
+            const bool current = mode.fourcc == entry->camera.fourcc && mode.width == entry->camera.width
+                && mode.height == entry->camera.height && mode.rate == entry->camera.rate;
+            out() << mode.key().leftJustified(28) << QString("%1×%2 %3 %4 fps").arg(mode.width).arg(mode.height).arg(mode.fourcc, formatRate(mode.rate))
+                  << (current ? "  (current)" : "") << "\n";
+        }
+    }
+    out().flush();
+    return 0;
+}
+
 int controls(const QStringList &arguments) {
     // arguments: <camera> [--json | reset | key=value...]
     Service service;
@@ -216,7 +241,7 @@ int act(const QString &problem) {
 } // namespace
 
 bool isCliCommand(const QStringList &arguments) {
-    static const QStringList commands { "status", "watch", "relay", "controls", "default", "setup", "help", "--help", "-h", "--version", "-v" };
+    static const QStringList commands { "status", "watch", "relay", "controls", "modes", "default", "setup", "help", "--help", "-h", "--version", "-v" };
     return !arguments.isEmpty() && commands.contains(arguments.first());
 }
 
@@ -245,6 +270,8 @@ int runCli(const QStringList &arguments) {
         }
         return act(service.setup());
     }
+    if (command == "modes" && (arguments.size() == 2 || (arguments.size() == 3 && arguments[2] == "--json")))
+        return modes(arguments[1], arguments.size() == 3);
     if (command == "controls" && arguments.size() >= 2)
         return controls(arguments.mid(1));
     if (command == "default" && arguments.size() == 2) {

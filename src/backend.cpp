@@ -213,6 +213,17 @@ void Backend::apply(const Status &status) {
 }
 
 QVariantMap Backend::cameraToVariant(const CameraStatus &camera) {
+    const QSize input = relayInputSize(camera.relay, camera.camera.width, camera.camera.height);
+    const QSize output = camera.hasRelay ? relayOutputSize(camera.relay, input.width(), input.height()) : QSize(0, 0);
+    QVariantList modes;
+    for (const CaptureMode &mode : camera.camera.modes)
+        modes << QVariantMap {
+            { "key", mode.key() },
+            { "fourcc", mode.fourcc },
+            { "width", mode.width },
+            { "height", mode.height },
+            { "fps", mode.rate.fps() },
+        };
     QVariantList controls;
     bool changed = false;
     for (const Control &control : camera.camera.controls) {
@@ -253,8 +264,10 @@ QVariantMap Backend::cameraToVariant(const CameraStatus &camera) {
         { "relayMirror", camera.hasRelay && camera.relay.mirror },
         { "relayFlip", camera.hasRelay && camera.relay.flip },
         { "relayRotate", camera.hasRelay ? camera.relay.rotate : 0 },
-        { "relayWidth", camera.hasRelay ? relayOutputSize(camera.relay, camera.camera.width, camera.camera.height).width() : 0 },
-        { "relayOutputHeight", camera.hasRelay ? relayOutputSize(camera.relay, camera.camera.width, camera.camera.height).height() : 0 },
+        { "relayWidth", output.width() },
+        { "relayOutputHeight", output.height() },
+        { "relayMode", camera.hasRelay ? camera.relay.mode : QString() },
+        { "modes", modes },
         { "useDevice", camera.useDevice },
         { "isDefault", camera.isDefault },
         { "canBeDefault", camera.nodeId != 0 },

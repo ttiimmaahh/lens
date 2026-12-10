@@ -23,6 +23,28 @@ struct FrameRate {
     bool operator==(const FrameRate &other) const { return qint64(num) * other.den == qint64(other.num) * den; }
 };
 
+// One way a camera can deliver its picture: a pixel format, size and rate.
+struct CaptureMode {
+    QString fourcc; // "MJPG", "YUYV", "NV12"
+    int width = 0;
+    int height = 0;
+    FrameRate rate;
+
+    bool valid() const { return !fourcc.isEmpty() && width > 0 && height > 0 && rate.valid(); }
+    // "MJPG:1280x720@30/1", what `lens relay set <camera> mode=` takes.
+    QString key() const;
+    bool operator==(const CaptureMode &other) const {
+        return fourcc == other.fourcc && width == other.width && height == other.height && rate == other.rate;
+    }
+};
+
+// "MJPG:1280x720@30" or "mjpg:1280x720@30000/1001"; false when it isn't one.
+bool parseCaptureMode(const QString &text, CaptureMode *mode);
+
+// The GStreamer caps that ask v4l2src for a mode, or empty when Lens can't
+// take that pixel format (H.264, Bayer, and other rarities).
+QString captureCaps(const CaptureMode &mode);
+
 struct Holder {
     int pid = 0;
     QString name;    // the process's comm, e.g. "obs" or "pipewire"
@@ -43,6 +65,9 @@ struct Camera {
     int width = 0;
     int height = 0;
     FrameRate rate;
+    // Every mode it offers that Lens can take, best first: biggest, then
+    // fastest. Empty for a loopback, which offers what its writer writes.
+    QList<CaptureMode> modes;
 
     QList<Holder> holders;
     QList<Control> controls; // image controls; none for a loopback, whose controls are the writer's

@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRegularExpression>
 
 #include <fcntl.h>
@@ -34,6 +35,46 @@ int ioctlRetry(int fd, unsigned long request, void *arg) {
         result = ioctl(fd, request, arg);
     } while (result < 0 && errno == EINTR);
     return result;
+}
+
+// The discrete modes a single-plane capture node offers. Stepwise sizes and
+// rates (rare on webcams) are left out: there's no list to pick from.
+QList<CaptureMode> readModes(int fd) {
+    QList<CaptureMode> modes;
+    v4l2_fmtdesc format {};
+    format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    for (format.index = 0; ioctlRetry(fd, VIDIOC_ENUM_FMT, &format) == 0; ++format.index) {
+        if (format.flags & V4L2_FMT_FLAG_EMULATED)
+            continue;
+        v4l2_frmsizeenum size {};
+        size.pixel_format = format.pixelformat;
+        for (size.index = 0; ioctlRetry(fd, VIDIOC_ENUM_FRAMESIZES, &size) == 0; ++size.index) {
+            if (size.type != V4L2_FRMSIZE_TYPE_DISCRETE)
+                break;
+            v4l2_frmivalenum interval {};
+            interval.pixel_format = format.pixelformat;
+            interval.width = size.discrete.width;
+            interval.height = size.discrete.height;
+            for (interval.index = 0; ioctlRetry(fd, VIDIOC_ENUM_FRAMEINTERVALS, &interval) == 0; ++interval.index) {
+                if (interval.type != V4L2_FRMIVAL_TYPE_DISCRETE)
+                    break;
+                CaptureMode mode;
+                mode.fourcc = fourccName(format.pixelformat);
+                mode.width = int(size.discrete.width);
+                mode.height = int(size.discrete.height);
+                // A rate is the inverse of the time per frame.
+                mode.rate = { int(interval.discrete.denominator), int(interval.discrete.numerator) };
+                if (mode.valid() && !captureCaps(mode).isEmpty() && !modes.contains(mode))
+                    modes << mode;
+            }
+        }
+    }
+    std::stable_sort(modes.begin(), modes.end(), [](const CaptureMode &a, const CaptureMode &b) {
+        if (a.width * a.height != b.width * b.height)
+            return a.width * a.height > b.width * b.height;
+        return a.rate.fps() > b.rate.fps();
+    });
+    return modes;
 }
 
 // What V4L2 says about one open node. False when it doesn't capture video.
@@ -73,10 +114,49 @@ bool query(int fd, Camera *camera) {
         if (tpf.numerator > 0 && tpf.denominator > 0)
             camera->rate = { int(tpf.denominator), int(tpf.numerator) };
     }
+    if (!camera->loopback && !mplane)
+        camera->modes = readModes(fd);
     return true;
 }
 
 } // namespace
+
+QString CaptureMode::key() const {
+    return QString("%1:%2x%3@%4/%5").arg(fourcc).arg(width).arg(height).arg(rate.num).arg(rate.den);
+}
+
+bool parseCaptureMode(const QString &text, CaptureMode *mode) {
+    static const QRegularExpression pattern("^([A-Za-z0-9]{2,4}):([0-9]+)x([0-9]+)@([0-9]+)(?:/([0-9]+))?$");
+    const QRegularExpressionMatch match = pattern.match(text.trimmed());
+    if (!match.hasMatch())
+        return false;
+    CaptureMode parsed;
+    parsed.fourcc = match.captured(1).toUpper();
+    parsed.width = match.captured(2).toInt();
+    parsed.height = match.captured(3).toInt();
+    parsed.rate = { match.captured(4).toInt(), match.captured(5).isEmpty() ? 1 : match.captured(5).toInt() };
+    if (!parsed.valid())
+        return false;
+    *mode = parsed;
+    return true;
+}
+
+QString captureCaps(const CaptureMode &mode) {
+    // V4L2's pixel formats by GStreamer's names: the ones UVC cameras and
+    // capture cards deliver.
+    static const QHash<QString, QString> raw {
+        { "YUYV", "YUY2" }, { "UYVY", "UYVY" }, { "NV12", "NV12" }, { "YU12", "I420" }, { "YV12", "YV12" },
+        { "RGB3", "RGB" }, { "BGR3", "BGR" },
+    };
+    QString caps;
+    if (mode.fourcc == "MJPG")
+        caps = "image/jpeg";
+    else if (raw.contains(mode.fourcc))
+        caps = "video/x-raw,format=" + raw.value(mode.fourcc);
+    else
+        return {};
+    return caps + QString(",width=%1,height=%2,framerate=%3/%4").arg(mode.width).arg(mode.height).arg(mode.rate.num).arg(mode.rate.den);
+}
 
 QString tidyCardName(const QString &card) {
     const QString name = card.trimmed();

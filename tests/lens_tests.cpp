@@ -334,6 +334,52 @@ private slots:
         QVERIFY(turned.contains("video/x-raw,width=400,height=720,pixel-aspect-ratio=1/1"));
     }
 
+    void captureModesParseAndBecomeCaps() {
+        CaptureMode mode;
+        QVERIFY(parseCaptureMode("mjpg:1280x720@30", &mode));
+        QCOMPARE(mode.key(), QString("MJPG:1280x720@30/1"));
+        QCOMPARE(captureCaps(mode), QString("image/jpeg,width=1280,height=720,framerate=30/1"));
+        QVERIFY(parseCaptureMode("YUYV:1920x1080@7013/117", &mode));
+        QCOMPARE(captureCaps(mode), QString("video/x-raw,format=YUY2,width=1920,height=1080,framerate=7013/117"));
+        QVERIFY(parseCaptureMode("YU12:640x480@15", &mode));
+        QVERIFY(captureCaps(mode).contains("format=I420"));
+        QVERIFY(parseCaptureMode("H264:1920x1080@30", &mode));
+        QVERIFY(captureCaps(mode).isEmpty()); // not a format the relay decodes
+        QVERIFY(!parseCaptureMode("MJPG:1280x720", &mode));
+        QVERIFY(!parseCaptureMode("MJPG:0x720@30", &mode));
+        QVERIFY(!parseCaptureMode("MJPG:1280x720@30/0", &mode));
+        QVERIFY(!parseCaptureMode("MJPG 1280x720@30; rm -rf", &mode));
+        // 60/1 and 60000/1000 are the same rate.
+        CaptureMode a, b;
+        QVERIFY(parseCaptureMode("MJPG:1280x720@60", &a) && parseCaptureMode("MJPG:1280x720@60000/1000", &b));
+        QVERIFY(a == b);
+    }
+
+    void relayAsksForItsModeAndDecodesJpeg() {
+        Relay relay;
+        relay.source = "/dev/video0";
+        relay.device = 60;
+        relay.height = 360;
+        QString error;
+        QVERIFY(applyRelaySetting(&relay, "mode", "MJPG:1280x720@30", &error));
+        QCOMPARE(relay.mode, QString("MJPG:1280x720@30/1"));
+        const QStringList pipeline = relayPipeline(relay, 1280, 720);
+        const qsizetype caps = pipeline.indexOf("image/jpeg,width=1280,height=720,framerate=30/1");
+        QCOMPARE(caps, 4); // right after the source
+        QCOMPARE(pipeline.value(caps + 2), QString("jpegdec"));
+        QVERIFY(pipeline.contains("video/x-raw,width=640,height=360,pixel-aspect-ratio=1/1"));
+        // The relay reads its mode's size, whatever the camera is set to now.
+        QCOMPARE(relayInputSize(relay, 1920, 1080), QSize(1280, 720));
+
+        QVERIFY(!applyRelaySetting(&relay, "mode", "H264:1920x1080@30", &error));
+        QVERIFY(!applyRelaySetting(&relay, "mode", "big", &error));
+        QCOMPARE(relay.mode, QString("MJPG:1280x720@30/1"));
+        QVERIFY(applyRelaySetting(&relay, "mode", "camera", &error));
+        QVERIFY(relay.mode.isEmpty());
+        QVERIFY(!relayPipeline(relay).contains("jpegdec"));
+        QCOMPARE(relayInputSize(relay, 1920, 1080), QSize(1920, 1080));
+    }
+
     void relaySettingsAreCheckedAndApplied() {
         Relay relay;
         QString error;
@@ -380,8 +426,10 @@ private slots:
         relay.height = 720;
         relay.mirror = true;
         relay.rotate = 180;
+        relay.mode = "MJPG:1280x720@30/1";
         QVERIFY(store.save({ relay }));
         const Relay loaded = store.load().value(0);
+        QCOMPARE(loaded.mode, QString("MJPG:1280x720@30/1"));
         QCOMPARE(loaded.fps, 24);
         QCOMPARE(loaded.height, 720);
         QVERIFY(loaded.mirror);
@@ -782,6 +830,11 @@ private slots:
         power.value = 2;
         power.choices = { { 0, "Disabled" }, { 1, "50 Hz" }, { 2, "60 Hz" } };
         capture.camera.controls = { brightness, power };
+        CaptureMode yuyv, nv12;
+        parseCaptureMode("YUYV:1920x1080@7013/117", &yuyv);
+        parseCaptureMode("NV12:1920x1080@7013/117", &nv12);
+        capture.camera.modes = { yuyv, nv12 };
+
         CameraStatus laptop;
         laptop.camera.serial = "video50";
         laptop.camera.name = "Hardware ISP Camera";
@@ -835,6 +888,15 @@ private slots:
         QCOMPARE(slider->property("value").toDouble(), 20.0);
         QCOMPARE(menu->property("currentText").toString(), QString("60 Hz"));
         QVERIFY(reset->property("enabled").toBool());
+        // Compatibility mode reads the capture card the way it was asked to.
+        status.cameras[0].hasRelay = true;
+        status.cameras[0].relay.device = 60;
+        status.cameras[0].relay.mode = nv12.key();
+        status.cameras[0].relayState = "running";
+        backend.setStatus(status);
+        auto *captureBox = item(window->contentItem(), "captureBox");
+        QVERIFY(captureBox && captureBox->isVisible());
+        QCOMPARE(captureBox->property("currentText").toString(), QString("1,920 × 1,080 · NV12 · 59.94 fps"));
 
         QTest::keyClick(window, Qt::Key_Down);
         QTRY_COMPARE(name->property("text").toString(), QString("Hardware ISP Camera"));

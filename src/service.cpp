@@ -331,6 +331,21 @@ QString Service::configureRelay(const QString &which, const QList<QPair<QString,
         for (const auto &setting : settings)
             if (!applyRelaySetting(&changed, setting.first, setting.second, &error))
                 return error;
+        if (!changed.mode.isEmpty() && changed.mode != relay.mode && entry->connected) {
+            // Matched by value, so 60/1 finds the camera's 60000/1000.
+            CaptureMode wanted;
+            parseCaptureMode(changed.mode, &wanted);
+            bool offered = false;
+            for (const CaptureMode &mode : entry->camera.modes) {
+                if (mode == wanted) {
+                    changed.mode = mode.key();
+                    offered = true;
+                }
+            }
+            if (!offered)
+                return QString("%1 doesn't offer %2; `lens modes %3` lists what it does")
+                    .arg(entry->camera.name, changed.mode, which);
+        }
         relay = changed;
     }
     if (!store.save(relays, &error))
@@ -440,6 +455,9 @@ QString Service::runRelay(int device) {
     // The camera's size decides the width when the relay scales it.
     Camera source;
     probeDevice(relay->source, &source);
+    const QSize input = relayInputSize(*relay, source.width, source.height);
+    source.width = input.width();
+    source.height = input.height();
     // A camera that was just plugged in has forgotten its image settings.
     source.serial = relay->serial;
     applySavedControls(source);
@@ -603,7 +621,9 @@ QJsonObject statusToJson(const Status &status) {
             relay.insert("mirror", entry.relay.mirror);
             relay.insert("flip", entry.relay.flip);
             relay.insert("rotate", entry.relay.rotate);
-            const QSize size = relayOutputSize(entry.relay, entry.camera.width, entry.camera.height);
+            const QSize input = relayInputSize(entry.relay, entry.camera.width, entry.camera.height);
+            const QSize size = relayOutputSize(entry.relay, input.width(), input.height());
+            relay.insert("mode", entry.relay.mode);
             relay.insert("width", size.width());
             relay.insert("outputHeight", size.height());
         }
@@ -631,6 +651,17 @@ QJsonObject statusToJson(const Status &status) {
             controls.append(object);
         }
         camera.insert("controls", controls);
+        QJsonArray modes;
+        for (const CaptureMode &mode : entry.camera.modes)
+            modes.append(QJsonObject {
+                { "key", mode.key() },
+                { "fourcc", mode.fourcc },
+                { "width", mode.width },
+                { "height", mode.height },
+                { "fps", mode.rate.fps() },
+                { "fpsText", formatRate(mode.rate) },
+            });
+        camera.insert("modes", modes);
         cameras.append(camera);
     }
     QJsonObject json {

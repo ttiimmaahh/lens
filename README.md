@@ -36,6 +36,7 @@ lens watch                        print the status as a JSON line now and on eve
 lens relay on|off <camera>        turn compatibility mode on or off
 lens relay pause|resume <camera>  free the camera for another app, or take it back
 lens relay set <camera> key=value change what compatibility mode offers apps
+lens modes <camera> [--json]      list the modes the camera can capture in
 lens controls <camera> [--json]   list the camera's image controls
 lens controls <camera> key=value  change them (a number, on|off, a menu entry, or default)
 lens controls <camera> reset      put them all back to the camera's defaults
@@ -47,8 +48,9 @@ A `<camera>` is its number in `lens status`, its id, or its `/dev/video` path.
 None of these need a display.
 
 `lens relay set` takes `size=camera|1080|720|540|360` (or any even height),
-`fps=1…120`, `mirror=on|off`, `flip=on|off`, and `rotate=0|90|180|270`, for
-example `lens relay set 1 size=720 fps=24 mirror=on`. The window's Output
+`fps=1…120`, `mirror=on|off`, `flip=on|off`, `rotate=0|90|180|270`, and
+`mode=camera` or a mode from `lens modes` (`MJPG:1280x720@30`, which the relay
+decodes), for example `lens relay set 1 size=720 fps=24 mirror=on`. The window's Output
 section and the bar card change the same settings.
 
 ## Image controls

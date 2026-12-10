@@ -51,6 +51,9 @@ QList<Relay> RelayStore::load(QString *error) const {
         relay.mirror = object.value("mirror").toBool(false);
         relay.flip = object.value("flip").toBool(false);
         relay.rotate = object.value("rotate").toInt(0);
+        CaptureMode mode;
+        if (parseCaptureMode(object.value("mode").toString(), &mode) && !captureCaps(mode).isEmpty())
+            relay.mode = mode.key();
         // A hand-edited file mustn't point a relay at a device Lens doesn't own.
         if (relay.serial.isEmpty() || relay.source.isEmpty() || relay.device < firstLoopback
             || relay.device > lastLoopback || relay.fps < 1 || relay.fps > 120 || relay.height < 0
@@ -74,6 +77,7 @@ bool RelayStore::save(const QList<Relay> &relays, QString *error) const {
             { "mirror", relay.mirror },
             { "flip", relay.flip },
             { "rotate", ((relay.rotate % 360) + 360) % 360 },
+            { "mode", relay.mode },
         });
     }
     QDir().mkpath(QFileInfo(m_path).absolutePath());
@@ -135,6 +139,12 @@ QSize relayOutputSize(const Relay &relay, int sourceWidth, int sourceHeight) {
 
 QStringList relayPipeline(const Relay &relay, int sourceWidth, int sourceHeight) {
     QStringList pipeline { "-q", "v4l2src", "device=" + relay.source };
+    CaptureMode mode;
+    if (parseCaptureMode(relay.mode, &mode) && !captureCaps(mode).isEmpty()) {
+        pipeline << "!" << captureCaps(mode);
+        if (mode.fourcc == "MJPG")
+            pipeline << "!" << "jpegdec";
+    }
     pipeline << "!" << "videorate" << "!" << QString("video/x-raw,framerate=%1/1").arg(relay.fps);
     // Turning works on the camera's own format, before the one conversion.
     static const QHash<int, QString> turns { { 90, "clockwise" }, { 180, "rotate-180" }, { 270, "counterclockwise" } };
@@ -167,6 +177,13 @@ const QList<int> &relayHeights() {
 const QList<int> &relayRates() {
     static const QList<int> rates { 15, 24, 25, 30, 50, 60 };
     return rates;
+}
+
+QSize relayInputSize(const Relay &relay, int cameraWidth, int cameraHeight) {
+    CaptureMode mode;
+    if (parseCaptureMode(relay.mode, &mode))
+        return { mode.width, mode.height };
+    return { cameraWidth, cameraHeight };
 }
 
 bool applyRelaySetting(Relay *relay, const QString &key, const QString &rawValue, QString *error) {
@@ -218,7 +235,20 @@ bool applyRelaySetting(Relay *relay, const QString &key, const QString &rawValue
         relay->rotate = ((degrees % 360) + 360) % 360;
         return true;
     }
-    *error = QString("Unknown setting %1: use size, fps, mirror, flip or rotate").arg(key);
+    if (key == "mode") {
+        if (value == "camera" || value == "current" || value.isEmpty()) {
+            relay->mode.clear();
+            return true;
+        }
+        CaptureMode mode;
+        if (!parseCaptureMode(rawValue, &mode) || captureCaps(mode).isEmpty()) {
+            *error = QString("mode takes camera or one from `lens modes`, such as MJPG:1280x720@30, not %1").arg(rawValue);
+            return false;
+        }
+        relay->mode = mode.key();
+        return true;
+    }
+    *error = QString("Unknown setting %1: use size, fps, mirror, flip, rotate or mode").arg(key);
     return false;
 }
 

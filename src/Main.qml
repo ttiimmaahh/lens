@@ -438,10 +438,41 @@ ApplicationWindow {
                                 columnSpacing: 16
                                 rowSpacing: 4
 
+                                // What to ask the camera for, when it offers a choice.
+                                Label {
+                                    visible: captureBox.visible
+                                    text: qsTr("Capture")
+                                }
+                                ComboBox {
+                                    id: captureBox
+                                    objectName: "captureBox"
+                                    Layout.preferredWidth: 320
+                                    visible: !!win.camera && !!win.camera.modes && win.camera.modes.length > 1
+                                    Material.roundedScale: theme.radius
+                                    enabled: !backend.busy
+                                    focusPolicy: Qt.NoFocus
+                                    textRole: "label"
+                                    valueRole: "value"
+                                    model: [{ value: "", label: qsTr("As the camera is set") }].concat(
+                                        (win.camera && win.camera.modes ? win.camera.modes : []).map(m => ({
+                                            value: m.key,
+                                            label: qsTr("%1 × %2 · %3 · %4 fps")
+                                                .arg(m.width.toLocaleString(Qt.locale(), 'f', 0))
+                                                .arg(m.height.toLocaleString(Qt.locale(), 'f', 0))
+                                                .arg(m.fourcc)
+                                                .arg(m.fps.toLocaleString(Qt.locale(), 'f', Math.abs(m.fps - Math.round(m.fps)) < 0.005 ? 0 : 2))
+                                        })))
+                                    currentIndex: count > 0 ? indexOfValue(win.camera ? win.camera.relayMode : "") : -1
+                                    onActivated: {
+                                        output.set("mode", currentValue === "" ? "camera" : currentValue)
+                                        currentIndex = Qt.binding(() => count > 0 ? indexOfValue(win.camera ? win.camera.relayMode : "") : -1)
+                                    }
+                                }
+
                                 Label { text: qsTr("Size") }
                                 ComboBox {
                                     objectName: "sizeBox"
-                                    Layout.preferredWidth: 240
+                                    Layout.preferredWidth: 320
                                     Material.roundedScale: theme.radius
                                     enabled: !backend.busy
                                     focusPolicy: Qt.NoFocus
@@ -464,7 +495,7 @@ ApplicationWindow {
                                 Label { text: qsTr("Frame rate") }
                                 ComboBox {
                                     objectName: "rateBox"
-                                    Layout.preferredWidth: 240
+                                    Layout.preferredWidth: 320
                                     Material.roundedScale: theme.radius
                                     enabled: !backend.busy
                                     focusPolicy: Qt.NoFocus
@@ -484,7 +515,7 @@ ApplicationWindow {
                                 Label { text: qsTr("Rotate") }
                                 ComboBox {
                                     objectName: "rotateBox"
-                                    Layout.preferredWidth: 240
+                                    Layout.preferredWidth: 320
                                     Material.roundedScale: theme.radius
                                     enabled: !backend.busy
                                     focusPolicy: Qt.NoFocus

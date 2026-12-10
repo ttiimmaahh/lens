@@ -5,6 +5,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "cameras.h"
+
 // Compatibility mode: Lens re-publishes a camera whose format apps can't use
 // (a capture card's 59.94 fps, say) on a virtual camera at 30 fps. Three
 // pieces make one relay:
@@ -35,6 +37,9 @@ struct Relay {
     bool mirror = false; // left and right swapped, as in a mirror
     bool flip = false;   // upside down
     int rotate = 0;      // clockwise: 0, 90, 180 or 270
+    // The mode to ask the camera for, as CaptureMode::key() writes it; empty
+    // takes the camera as it is set.
+    QString mode;
 
     QString loopbackPath() const { return QString("/dev/video%1").arg(device); }
     QString loopbackLabel() const;
@@ -83,8 +88,12 @@ QStringList relayPipeline(const Relay &relay, int sourceWidth = 0, int sourceHei
 // relay.height with the width a multiple of 16, which every reader handles.
 QSize relayOutputSize(const Relay &relay, int sourceWidth, int sourceHeight);
 
+// The size the relay reads: its mode's when it asks for one, else the camera's.
+QSize relayInputSize(const Relay &relay, int cameraWidth, int cameraHeight);
+
 // Applies one setting from the command line or the window ("fps", "size",
-// "mirror", "flip", "rotate") to a relay. False, with the reason, when the
+// "mirror", "flip", "rotate", "mode") to a relay. A mode is only checked for
+// its shape here; whether the camera offers it is the service's to check. False, with the reason, when the
 // value isn't one Lens takes.
 bool applyRelaySetting(Relay *relay, const QString &key, const QString &value, QString *error);
 
