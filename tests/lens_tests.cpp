@@ -6,6 +6,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -15,6 +16,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "camerafeed.h"
 #include "cameras.h"
 #include "controls.h"
 #include "pipewire.h"
@@ -173,7 +175,10 @@ class LensTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void initTestCase() {
+        QQuickStyle::setStyle("Material");
+        qmlRegisterType<CameraFeed>("Lens", 1, 0, "CameraFeed");
+    }
 
     void cardNamesAreTidied() {
         QCOMPARE(tidyCardName("Cam Link 4K: Cam Link 4K"), QString("Cam Link 4K"));

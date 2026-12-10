@@ -7,6 +7,7 @@
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
@@ -15,6 +16,7 @@
 #include <cstdio>
 
 #include "backend.h"
+#include "camerafeed.h"
 #include "cli.h"
 #include "theme.h"
 #include "translator.h"
@@ -58,6 +60,7 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+    qmlRegisterType<CameraFeed>("Lens", 1, 0, "CameraFeed");
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

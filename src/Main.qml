@@ -29,24 +29,24 @@ ApplicationWindow {
     // The preview is off until asked for: it opens the camera, which an app
     // in a meeting may need.
     property bool previewing: false
-    // Turn the preview back on when the action that turned it off is done,
-    // once the relay has had a moment to start writing again.
-    property bool previewAfter: false
-    Timer {
-        id: previewReturn
-        interval: 1500
-        onTriggered: {
-            if (win.previewAfter) {
-                win.previewAfter = false
-                win.previewing = true
-            }
-        }
-    }
+    // The preview lets go of the camera while an action that needs it (the
+    // relay taking it, or changing its format) runs, and picks it up again
+    // the moment the action is done.
+    property bool previewHold: false
+    // Released by the first look after the action, which says which camera
+    // to show now (the relay's, once it has the camera).
+    property bool releaseHoldOnLook: false
     Connections {
         target: backend
         function onBusyChanged() {
-            if (!backend.busy && win.previewAfter)
-                previewReturn.restart()
+            if (!backend.busy && win.previewHold)
+                win.releaseHoldOnLook = true
+        }
+        function onCamerasChanged() {
+            if (win.releaseHoldOnLook && !backend.busy) {
+                win.releaseHoldOnLook = false
+                win.previewHold = false
+            }
         }
     }
     // What the last action was, to say what Lens is waiting on.
@@ -93,10 +93,8 @@ ApplicationWindow {
         pending = kind
         // The preview holds the camera; let go before the relay needs it,
         // and come back on the relay's camera once it has it.
-        if ((kind === "enable" || kind === "resume") && previewing) {
-            previewing = false
-            previewAfter = true
-        }
+        if (kind === "enable" || kind === "resume")
+            previewHold = true
         if (kind === "enable")
             backend.enableRelay(camera.id)
         else if (kind === "disable")
@@ -144,7 +142,7 @@ ApplicationWindow {
     }
     Shortcut { sequence: "R"; enabled: !win.helpOpen; onActivated: backend.refresh() }
 
-    onSelectedChanged: { previewing = false; previewAfter = false }
+    onSelectedChanged: previewing = false
 
     Item {
         anchors.fill: parent
@@ -305,17 +303,15 @@ ApplicationWindow {
                                 // The relay's camera while it runs; the camera itself otherwise.
                                 readonly property string device: win.camera
                                     ? (win.camera.relay === "running" || win.camera.relay === "starting" ? win.camera.relayDevice : win.camera.device) : ""
-                                // What apps get from the relay; when it changes the relay
-                                // restarts, and the preview reconnects to see the new picture.
-                                readonly property string output: win.camera && win.camera.relay !== "off"
-                                    ? [win.camera.relay, win.camera.relayMode, win.camera.relayFps, win.camera.relayHeight,
-                                       win.camera.relayRotate, win.camera.relayMirror, win.camera.relayFlip].join(" ") : ""
                                 property bool failed: false
                                 onActiveChanged: if (!active) failed = false
                                 sourceComponent: Component {
                                     CameraPreview {
                                         device: preview.device
-                                        output: preview.output
+                                        // Also while the relay is starting: there's nothing to see
+                                        // yet, and a reader holding the old format (after a size
+                                        // change from the bar, say) would keep it from starting.
+                                        hold: win.previewHold || (!!win.camera && win.camera.relay === "starting")
                                         onFailedChanged: preview.failed = failed
                                         Component.onCompleted: preview.failed = failed
                                     }
@@ -443,13 +439,14 @@ ApplicationWindow {
 
                             readonly property string cameraId: win.camera ? win.camera.id : ""
                             function set(key, value) {
-                                // A new size or turn changes the relay's format, which
-                                // v4l2loopback refuses while anyone reads it; the preview
-                                // lets go and comes back on the new picture.
-                                if (win.previewing) {
-                                    win.previewing = false
-                                    win.previewAfter = true
-                                }
+                                // A new size, mode or quarter turn changes the relay's
+                                // format, which v4l2loopback refuses while anyone reads
+                                // it, so the preview lets go until the change is done.
+                                // A mirror, flip or half turn keeps the format, and the
+                                // preview just carries on with the new frames.
+                                const turnsSideways = key === "rotate" && (value % 180) !== (win.camera.relayRotate % 180)
+                                if (key === "size" || key === "mode" || turnsSideways)
+                                    win.previewHold = true
                                 backend.configureRelay(cameraId, key, String(value))
                             }
 

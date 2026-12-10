@@ -274,7 +274,7 @@ QString relayUnitTemplate(const QString &lensBinary) {
                "ExecStart=\"%1\" relay run %i\n"
                "# Retries until the camera is plugged in, so it comes back by itself.\n"
                "Restart=always\n"
-               "RestartSec=10\n"
+               "RestartSec=1\n"
                "\n"
                "[Install]\n"
                "WantedBy=graphical-session.target\n")

@@ -10,6 +10,10 @@
   (v4l2loopback refused the frames videoflip handed it).
 - A mirror or flip change no longer cuts off an app that is using the camera.
 - A relay that is restarting shows as starting, not paused.
+- The preview reads the camera with V4L2 directly instead of through Qt's
+  camera, so it follows a mirror or flip at once (no reconnect), a new size
+  within about a second, and no longer draws a YUYV camera scrambled.
+- A relay that couldn't start tries again after one second, not ten.
 
 ## 0.0.1
 
