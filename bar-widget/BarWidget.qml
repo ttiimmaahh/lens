@@ -29,6 +29,7 @@ BarWidget {
   // At most a handful of cameras; a status from elsewhere can't flood the card.
   readonly property var cameras: status && Array.isArray(status.cameras) ? status.cameras.slice(0, 8) : []
   readonly property bool anyInUse: !!status && status.anyInUse === true
+  readonly property string version: status && typeof status.version === "string" ? status.version : ""
   readonly property var users: {
     var names = []
     for (var i = 0; i < cameras.length; i++) {
@@ -187,7 +188,7 @@ BarWidget {
         trailingControl: Component {
           PanelActionButton {
             iconText: "󰏌"
-            tooltipText: strings.t("open")
+            tooltipText: root.version ? strings.t("openVersion").arg(root.version) : strings.t("open")
             foreground: Commons.Color.popups.text
             bordered: true
             onClicked: root.openApp()

@@ -24,5 +24,6 @@
   "output.size": "Size",
   "output.fps": "Frame rate",
   "output.camera": "Same as the camera",
-  "output.fpsValue": "%1 fps"
+  "output.fpsValue": "%1 fps",
+  "openVersion": "Open Lens %1"
 }

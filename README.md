@@ -53,7 +53,7 @@ Lens is then in the app launcher, and `lens` on the command line.
 | P     | Pause or resume compatibility mode  |
 | D     | Make it the default camera          |
 | R     | Look again                          |
-| ?     | Show or hide the shortcuts          |
+| ?     | Show or hide the shortcuts, and the version |
 | Q     | Quit                                |
 
 ## Command line
@@ -139,7 +139,9 @@ SVG, and Wayland modules. CI builds and tests every push on Arch.
 
 ## Releasing
 
-The version lives in `CMakeLists.txt`. To release, set it there and in
+The version lives in `CMakeLists.txt`. A build from git between releases
+reports how far past the last release it is (`lens --version` gives
+`lens 0.0.1+6.gabc1234`); a build of a release tag reports the version alone. To release, set it there and in
 `bar-widget/manifest.json`, add its entry to `CHANGELOG.md`, commit, and push a
 tag: `git tag v0.0.2 && git push origin v0.0.2`. The release workflow checks
 the tag matches the version, builds, tests, and publishes the release with the

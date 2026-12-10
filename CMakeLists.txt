@@ -21,7 +21,34 @@ target_include_directories(lens_core PUBLIC src)
 target_link_libraries(lens_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Multimedia)
 target_compile_options(lens_core PUBLIC -Wall -Wextra)
-target_compile_definitions(lens_core PUBLIC LENS_VERSION="${PROJECT_VERSION}")
+# A build between releases says how far past the release it is
+# ("0.0.1+6.gabc1234", "+dirty" with uncommitted changes), so the window and
+# `lens --version` tell an installed release from a newer checkout. A build
+# of the release tag, or outside git, is just the version.
+set(LENS_VERSION "${PROJECT_VERSION}")
+find_package(Git QUIET)
+if(GIT_FOUND)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" describe --tags --long --dirty --match "v[0-9]*"
+                  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE lens_describe
+                  OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE lens_describe_result)
+  if(lens_describe_result EQUAL 0 AND lens_describe MATCHES "^v([0-9.]+)-([0-9]+)-g([0-9a-f]+)(-dirty)?$")
+    set(lens_tag "${CMAKE_MATCH_1}")
+    set(lens_ahead "${CMAKE_MATCH_2}")
+    set(lens_hash "${CMAKE_MATCH_3}")
+    set(lens_dirty "${CMAKE_MATCH_4}")
+    if(NOT lens_ahead EQUAL 0)
+      set(LENS_VERSION "${lens_tag}+${lens_ahead}.g${lens_hash}")
+    endif()
+    if(lens_dirty)
+      if(lens_ahead EQUAL 0)
+        set(LENS_VERSION "${LENS_VERSION}+dirty")
+      else()
+        set(LENS_VERSION "${LENS_VERSION}.dirty")
+      endif()
+    endif()
+  endif()
+endif()
+target_compile_definitions(lens_core PUBLIC LENS_VERSION="${LENS_VERSION}")
 
 add_executable(lens src/main.cpp src/resources.qrc)
 target_link_libraries(lens PRIVATE lens_core)

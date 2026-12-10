@@ -162,7 +162,10 @@ ApplicationWindow {
                 ListView {
                     id: list
                     objectName: "list"
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: versionLabel.top
                     anchors.margins: 8
                     clip: true
                     model: backend.cameras
@@ -237,6 +240,20 @@ ApplicationWindow {
                     visible: backend.loaded && list.count === 0
                     text: qsTr("No cameras found. Plug one in and it shows up here.")
                     color: win.muted
+                }
+
+                // Which Lens this is, so a bug report can say.
+                Label {
+                    id: versionLabel
+                    objectName: "versionLabel"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 16
+                    horizontalAlignment: Text.AlignLeft
+                    text: Qt.application.version ? qsTr("Lens %1").arg(Qt.application.version) : "Lens"
+                    color: win.muted
+                    font.pixelSize: 12
                 }
             }
 
@@ -906,6 +923,17 @@ ApplicationWindow {
             // mirroring, so its content opts in.
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
+
+            Label {
+                objectName: "helpTitle"
+                text: Qt.application.version ? qsTr("Lens %1").arg(Qt.application.version) : "Lens"
+                font.bold: true
+            }
+            Label {
+                Layout.bottomMargin: 8
+                text: qsTr("Cameras, and compatibility mode for the ones browsers refuse.")
+                color: win.muted
+            }
 
             Repeater {
                 model: [

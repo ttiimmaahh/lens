@@ -24,5 +24,6 @@
   "output.size": "Størrelse",
   "output.fps": "Billedhastighed",
   "output.camera": "Som kameraet",
-  "output.fpsValue": "%1 fps"
+  "output.fpsValue": "%1 fps",
+  "openVersion": "Åbn Lens %1"
 }

@@ -868,6 +868,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        QCoreApplication::setApplicationVersion(LENS_VERSION);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -882,6 +883,10 @@ private slots:
         auto *users = item(window->contentItem(), "usersStatus");
         QVERIFY(name && format && hint && users);
         QCOMPARE(name->property("text").toString(), QString("Cam Link 4K"));
+        // Which version is running, for bug reports.
+        auto *version = item(window->contentItem(), "versionLabel");
+        QVERIFY(version);
+        QCOMPARE(version->property("text").toString(), QString("Lens " LENS_VERSION));
         QCOMPARE(format->property("text").toString(), QString("1,920 × 1,080 · NV12 · 59.94 fps"));
         // The capture card's broadcast rate gets the fix offered.
         QVERIFY(hint->isVisible());

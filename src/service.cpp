@@ -676,6 +676,7 @@ QJsonObject statusToJson(const Status &status) {
         { "anyInUse", status.anyInUse() },
         { "pipewire", status.pipewireOk },
         { "setupNeeded", status.setupNeeded },
+        { "version", QCoreApplication::applicationVersion() },
     };
     if (!status.error.isEmpty())
         json.insert("error", status.error);
