@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.3
 
 - Each release also has an AppImage, `Lens-<version>-x86_64.AppImage`,
   built by `scripts/build-appimage`. It bundles Qt with Qt Multimedia's

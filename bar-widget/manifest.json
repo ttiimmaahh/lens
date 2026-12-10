@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ttiimmaahh.lens",
   "name": "Lens",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "author": "ttiimmaahh",
   "description": "Shows when a camera is in use, and switches the default camera and compatibility mode without opening Lens",
   "kinds": ["bar-widget"],

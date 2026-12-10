@@ -29,8 +29,8 @@ Lens isn't in Omarchy's package repository yet. Each
 (and so Omarchy) that unpacks into `~/.local`:
 
 ```
-curl -LO https://github.com/ttiimmaahh/lens/releases/download/v0.0.2/lens-0.0.2-x86_64.tar.gz
-tar -xzf lens-0.0.2-x86_64.tar.gz -C ~/.local --strip-components=1
+curl -LO https://github.com/ttiimmaahh/lens/releases/download/v0.0.3/lens-0.0.3-x86_64.tar.gz
+tar -xzf lens-0.0.3-x86_64.tar.gz -C ~/.local --strip-components=1
 ```
 
 It needs Qt 6 (`qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-wayland`)
